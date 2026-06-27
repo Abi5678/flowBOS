@@ -1,0 +1,2298 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-view="sim">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>flowBOS — Boston Digital Twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet"/>
+<script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<style>
+:root {
+  --paper:#0a0d11; --chrome:#14191f; --chrome-2:#0f141a; --chrome-hi:#1b222b;
+  --ink:#e9ecf1; --ink-2:#aab2bf; --ink-3:#6f7a88; --ink-4:#515c69;
+  --hair:rgba(233,236,241,.14); --hair-2:rgba(233,236,241,.07);
+  --inset:inset 0 1px 0 rgba(255,255,255,.04);
+  --cobalt:#6f9bff; --cobalt-ink:#9ab8ff; --cobalt-wash:rgba(111,155,255,.16); --cobalt-line:rgba(111,155,255,.5);
+  --c-free:#2ec46e; --c-light:#a7c43a; --c-mod:#f0b73a; --c-heavy:#f08840; --c-sev:#f0524a;
+  --map-bg:#0a0d11; --surface:var(--chrome-hi); --surface-2:var(--chrome-2);
+  --shadow:0 2px 12px rgba(0,0,0,.5);
+  --r:7px; --r-sm:5px;
+  --left-w:274px; --right-w:346px; --top-h:46px; --bottom-h:184px; --status-h:26px;
+  --fs-body:12.5px; --fs-mono:11px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;overflow:hidden;}
+body{background:var(--paper);color:var(--ink);font-family:'Public Sans',system-ui,sans-serif;font-size:var(--fs-body);-webkit-font-smoothing:antialiased;}
+button{font-family:inherit;}
+
+/* SHELL */
+#shell{position:fixed;inset:0;display:grid;
+  grid-template-columns:var(--left-w) 1fr var(--right-w);
+  grid-template-rows:var(--top-h) 1fr var(--bottom-h) var(--status-h);
+  grid-template-areas:"topbar topbar topbar" "left view right" "left bottom right" "status status status";
+  background:var(--chrome);
+  transition:grid-template-columns .26s cubic-bezier(.4,0,.1,1),grid-template-rows .26s cubic-bezier(.4,0,.1,1);}
+body.no-left  #shell{--left-w:0px;}
+body.no-right #shell{--right-w:0px;}
+body.no-bottom #shell{--bottom-h:0px;}
+#topbar{grid-area:topbar;}
+#dock-left{grid-area:left;}
+#viewport{grid-area:view;}
+#dock-bottom{grid-area:bottom;}
+#dock-right{grid-area:right;}
+#statusbar{grid-area:status;}
+.dock{overflow:hidden;min-width:0;min-height:0;}
+body.no-left #dock-left,body.no-right #dock-right,body.no-bottom #dock-bottom{opacity:0;pointer-events:none;}
+body[data-view="sim"]  .v-edit{display:none!important;}
+body[data-view="edit"] .v-sim{display:none!important;}
+
+/* TOPBAR */
+#topbar{display:grid;align-items:center;
+  grid-template-columns:minmax(max-content,var(--left-w)) 1fr minmax(max-content,var(--right-w));
+  background:var(--chrome-hi);border-bottom:1px solid var(--hair);box-shadow:var(--inset);z-index:6;}
+.tb-zone{display:flex;align-items:center;min-width:0;height:100%;}
+.tb-left{gap:14px;padding-left:14px;}
+.tb-center{justify-content:center;padding:0 20px;}
+.tb-right{gap:7px;justify-content:flex-end;padding-right:12px;}
+.brand{display:flex;align-items:baseline;gap:9px;}
+.brand .mark{font-family:'Fraunces',serif;font-weight:600;font-size:20px;letter-spacing:-.02em;}
+.brand .mark b{color:var(--cobalt);}
+.brand .sub{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.08em;color:var(--ink-3);text-transform:uppercase;white-space:nowrap;}
+.viewseg{display:inline-flex;padding:3px;gap:3px;background:var(--chrome-2);border:1px solid var(--hair-2);border-radius:999px;}
+.viewseg button{appearance:none;cursor:pointer;border:0;background:transparent;display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;font-weight:600;font-size:12.5px;color:var(--ink-3);transition:background .16s,color .16s;}
+.viewseg button svg{width:14px;height:14px;}
+.viewseg button:hover:not(.on){color:var(--ink);}
+.viewseg button.on{background:var(--chrome-hi);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.5);}
+.viewseg button.on svg{color:var(--cobalt-ink);}
+.searchbar{position:relative;display:flex;align-items:center;gap:8px;width:100%;max-width:680px;height:34px;padding:0 10px 0 12px;border-radius:999px;background:var(--chrome-2);border:1px solid var(--hair);transition:border-color .15s;}
+.searchbar:focus-within{border-color:var(--cobalt-line);background:var(--chrome-hi);box-shadow:0 0 0 3px var(--cobalt-wash);}
+.sb-ico{display:grid;place-items:center;color:var(--ink-4);flex:none;}
+.sb-ico svg{width:15px;height:15px;}
+.sb-input{flex:1;min-width:0;appearance:none;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:12.5px;outline:none;}
+.sb-input::placeholder{color:var(--ink-4);}
+.sb-kbd{flex:none;font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--ink-4);border:1px solid var(--hair);border-radius:4px;padding:1px 5px;background:var(--chrome-hi);}
+.sb-results{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--chrome-hi);border:1px solid var(--cobalt-line);border-radius:10px;overflow:hidden;z-index:900;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none;}
+.sb-results.open{display:block;}
+.sb-result{display:flex;align-items:center;gap:10px;padding:8px 13px;cursor:pointer;font-size:11.5px;color:var(--ink);transition:background .1s;}
+.sb-result:hover,.sb-result.active{background:var(--cobalt-wash);}
+.sb-result-icon{width:18px;height:18px;flex:none;color:var(--cobalt-ink);}
+.sb-result-main{font-weight:500;}
+.sb-result-sub{font-size:10px;color:var(--ink-3);margin-top:1px;}
+.sb-no-results{padding:10px 13px;font-size:11px;color:var(--ink-4);}
+.statuschip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:5px 10px 5px 9px;border-radius:999px;border:1px solid var(--hair);background:var(--chrome-2);font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.03em;color:var(--ink-2);text-transform:uppercase;}
+.statuschip .dot{width:7px;height:7px;border-radius:50%;background:var(--c-free);flex:none;}
+.statuschip[data-state="recomputing"] .dot{background:var(--cobalt);animation:pulse 1s infinite;}
+.statuschip[data-state="surge"] .dot{background:var(--c-sev);}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.6)}}
+.dock-toggles{display:inline-flex;gap:2px;padding:2px;background:var(--chrome-2);border:1px solid var(--hair);border-radius:var(--r-sm);}
+.dock-toggles .iconbtn{width:26px;height:26px;border:0;background:transparent;}
+.dock-toggles .iconbtn.on{background:var(--cobalt-wash);color:var(--cobalt-ink);}
+.btn{appearance:none;cursor:pointer;font-weight:600;font-size:12px;line-height:1;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:var(--r-sm);border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink);box-shadow:var(--inset);transition:background .15s,border-color .15s,color .15s;}
+.btn:hover{border-color:var(--ink-3);}
+.btn.primary{background:var(--cobalt);border-color:var(--cobalt);color:#fff;}
+.btn.primary:hover{background:var(--cobalt-ink);}
+.btn.ghost{background:transparent;box-shadow:none;}
+.btn.ghost:hover{border-color:var(--cobalt-line);color:var(--cobalt-ink);}
+.btn:disabled{opacity:.42;cursor:not-allowed;}
+.btn svg{width:14px;height:14px;}
+.btn-sm{padding:6px 9px;font-size:11px;}
+.iconbtn{appearance:none;cursor:pointer;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:var(--r-sm);border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink-2);transition:background .15s,color .15s;}
+.iconbtn:hover{color:var(--ink);border-color:var(--ink-3);}
+.iconbtn.on{background:var(--cobalt-wash);border-color:var(--cobalt-line);color:var(--cobalt-ink);}
+.iconbtn svg{width:16px;height:16px;}
+
+/* DOCKS */
+#dock-left{background:var(--chrome);border-right:1px solid var(--hair);display:flex;flex-direction:column;transition:opacity .2s;}
+#dock-right{background:var(--chrome);border-left:1px solid var(--hair);display:flex;flex-direction:column;transition:opacity .2s;overflow:hidden;}
+#dock-bottom{background:var(--chrome);border-top:1px solid var(--hair);display:flex;flex-direction:column;padding:0;transition:opacity .2s;}
+.region{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--hair);}
+.region.grow{flex:1;}
+.region:last-child{border-bottom:0;}
+.region-hd{display:flex;align-items:center;gap:8px;height:30px;flex:none;padding:0 10px;background:var(--chrome-hi);cursor:default;border-bottom:1px solid var(--hair-2);}
+.region-hd .lbl{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:500;}
+.region-hd .spacer{flex:1;}
+.region-hd .meta{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--ink-4);}
+.region-body{padding:12px;overflow-y:auto;overflow-x:hidden;min-height:0;flex:1;}
+.region-body::-webkit-scrollbar,.copilot-log::-webkit-scrollbar{width:9px;}
+.region-body::-webkit-scrollbar-thumb,.copilot-log::-webkit-scrollbar-thumb{background:var(--hair);border-radius:5px;border:2px solid transparent;background-clip:content-box;}
+.tabset{display:inline-flex;gap:1px;}
+.tabset button{appearance:none;cursor:pointer;border:0;background:transparent;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-4);font-weight:500;padding:0 4px;height:30px;position:relative;transition:color .14s;}
+.tabset button:hover{color:var(--ink-2);}
+.tabset button.on{color:var(--ink);}
+.tabset button.on::after{content:"";position:absolute;left:4px;right:4px;bottom:-1px;height:2px;background:var(--cobalt);border-radius:2px;}
+
+/* VIEWPORT / MAP */
+#viewport{position:relative;overflow:hidden;background:var(--map-bg);}
+#map{position:absolute;inset:0;width:100%;height:100%;}
+#map .maplibregl-canvas-container{position:relative!important;height:100%!important;}
+.maplibregl-ctrl-attrib{font-size:9px!important;opacity:0.4;}
+.maplibregl-ctrl-bottom-right{display:none;}
+.vp-hud{position:absolute;z-index:4;}
+.vp-hud.tl{top:10px;left:10px;}
+.vp-hud.tr{top:10px;right:10px;display:flex;gap:6px;pointer-events:auto;}
+.vp-hud.bl{bottom:10px;left:10px;}
+.vp-chip{display:inline-flex;align-items:center;gap:7px;font-family:'IBM Plex Mono',monospace;font-size:10px;background:rgba(27,34,43,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--hair);border-radius:6px;padding:5px 9px;color:var(--ink-2);}
+.vp-chip .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+.mode-banner{display:inline-flex;align-items:center;gap:9px;padding:6px 12px 6px 9px;background:rgba(27,34,43,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--hair);border-radius:8px;}
+.mode-banner .ico{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--cobalt-wash);color:var(--cobalt-ink);}
+.mode-banner .ico svg{width:15px;height:15px;}
+.mode-banner .tx .a{font-weight:600;font-size:12px;}
+.mode-banner .tx .b{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);}
+.legend-inner{display:flex;align-items:center;gap:9px;}
+.legend-inner .lt{font-family:'IBM Plex Mono',monospace;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);}
+.legend-ramp{width:120px;height:7px;border-radius:999px;background:linear-gradient(90deg,var(--c-free),var(--c-light),var(--c-mod),var(--c-heavy),var(--c-sev));}
+.legend-ends{font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:var(--ink-3);}
+
+/* LEFT DOCK */
+.tool-list{display:flex;flex-direction:column;gap:6px;}
+.tool-row{appearance:none;cursor:pointer;text-align:left;width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--hair);border-radius:var(--r-sm);background:var(--chrome-hi);color:var(--ink);transition:border-color .14s,background .14s;}
+.tool-row:hover{border-color:var(--cobalt-line);}
+.tool-row.active{border-color:var(--cobalt);background:var(--cobalt-wash);}
+.tool-row .ti{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--chrome-2);color:var(--cobalt-ink);flex:none;}
+.tool-row .ti svg{width:16px;height:16px;}
+.tool-row .tt{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.tool-row .tt .nm{font-weight:600;font-size:12px;}
+.tool-row .tt .ds{font-size:10.5px;color:var(--ink-3);line-height:1.3;}
+.outliner{display:flex;flex-direction:column;gap:2px;}
+.out-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--r-sm);cursor:pointer;border:1px solid transparent;transition:background .12s;}
+.out-row:hover{background:var(--chrome-hi);}
+.out-row.sel{background:var(--cobalt-wash);border-color:var(--cobalt-line);}
+.out-row .od{width:8px;height:8px;border-radius:2px;flex:none;}
+.out-row .on{font-size:11.5px;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.out-row .otype{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-4);}
+.out-row .ovis{width:14px;height:14px;color:var(--ink-4);}
+.outliner-empty{display:flex;flex-direction:column;align-items:center;gap:9px;padding:30px 16px;text-align:center;color:var(--ink-4);font-size:11px;line-height:1.5;}
+.outliner-empty .ee-ico{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--chrome-2);border:1px solid var(--hair);color:var(--ink-4);}
+.ee-ico svg{width:18px;height:18px;}
+.scn{display:flex;flex-direction:column;gap:6px;}
+.scn-item{display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px 9px;border-radius:var(--r-sm);border:1px solid var(--hair);background:var(--chrome-hi);transition:border-color .14s;}
+.scn-item:hover{border-color:var(--cobalt-line);}
+.scn-item.active{border-color:var(--cobalt);background:var(--cobalt-wash);}
+.scn-item .badge{font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:600;padding:3px 6px;border-radius:5px;background:var(--chrome-2);border:1px solid var(--hair);color:var(--ink-2);letter-spacing:.04em;flex:none;}
+.scn-item .nm{font-weight:600;font-size:12px;line-height:1.2;}
+.scn-item .mt{font-size:10px;color:var(--ink-3);}
+.scn-item .grow{flex:1;min-width:0;}
+.save-row{display:flex;gap:7px;align-items:center;margin-bottom:8px;}
+.name-input{flex:1;min-width:0;appearance:none;border:1px solid var(--hair);background:var(--chrome-2);color:var(--ink);border-radius:var(--r-sm);padding:7px 9px;font-family:inherit;font-size:12px;outline:none;}
+.name-input:focus{border-color:var(--cobalt-line);}
+.dirty-note{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--ink-3);margin:2px 0 8px;}
+.section-label{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-4);font-weight:500;display:flex;align-items:center;gap:8px;margin:0 0 9px;}
+.section-label::after{content:"";flex:1;height:1px;background:var(--hair-2);}
+.section-label.mt{margin-top:16px;}
+
+/* RIGHT DOCK — warnings / inspector */
+.warn-row{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;padding:9px 11px;border-radius:var(--r-sm);border:1px solid color-mix(in oklab,var(--c-heavy) 40%,var(--hair));background:color-mix(in oklab,var(--c-heavy) 9%,var(--chrome-hi));}
+.warn-row svg{width:15px;height:15px;color:var(--c-heavy);flex-shrink:0;margin-top:1px;}
+.warn-row .wt{font-size:11px;color:var(--ink);line-height:1.4;}
+.warn-row .wt b{color:var(--c-heavy);}
+.warn-row .wt>div{color:var(--ink-2);margin-top:2px;}
+.warn-row.danger{border-color:color-mix(in oklab,var(--c-sev) 45%,var(--hair));background:color-mix(in oklab,var(--c-sev) 10%,var(--chrome-hi));}
+.warn-row.danger svg{color:var(--c-sev);}.warn-row.danger .wt b{color:var(--c-sev);}
+.warn-row.info{border-color:color-mix(in oklab,var(--c-free) 36%,var(--hair));background:color-mix(in oklab,var(--c-free) 8%,var(--chrome-hi));}
+.warn-row.info svg{color:var(--c-free);}.warn-row.info .wt b{color:var(--c-free);}
+.wref{display:inline-block;margin-top:5px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--cobalt-ink);}
+.wref::before{content:"§ ";color:var(--ink-4);}
+.insp-empty{padding:36px 16px;text-align:center;color:var(--ink-3);}
+.insp-empty .big{font-family:'Fraunces',serif;font-size:14px;color:var(--ink-2);margin-bottom:4px;}
+.insp-empty .sm{font-size:11px;line-height:1.5;}
+.insp-empty .ee-ico{display:inline-grid;place-items:center;width:40px;height:40px;margin:0 auto 12px;border-radius:11px;background:var(--chrome-2);border:1px solid var(--hair);color:var(--ink-4);}
+.insp-empty .ee-ico.ok{color:var(--c-free);background:color-mix(in oklab,var(--c-free) 12%,var(--chrome-2));border-color:color-mix(in oklab,var(--c-free) 35%,var(--hair));}
+.prop{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--hair-2);}
+.prop:last-child{border-bottom:0;}
+.prop .pk{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);}
+.prop .pv{font-size:12px;font-weight:500;}
+.prop .pv.mono{color:var(--ink-2);font-family:'IBM Plex Mono',monospace;font-size:11px;}
+.insp-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.insp-head .ih-ico{width:32px;height:32px;border-radius:7px;display:grid;place-items:center;color:#fff;flex:none;}
+.insp-head .ih-ico svg{width:17px;height:17px;}
+.insp-head .ih-tx .a{font-weight:600;font-size:13.5px;line-height:1.2;}
+.insp-head .ih-tx .b{font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);}
+.seg-mini{display:inline-flex;gap:2px;padding:2px;background:var(--chrome-2);border:1px solid var(--hair);border-radius:var(--r-sm);}
+.seg-mini button{appearance:none;cursor:pointer;border:0;background:transparent;font-size:11px;font-weight:600;color:var(--ink-3);padding:4px 9px;border-radius:4px;transition:background .12s,color .12s;}
+.seg-mini button.on{background:var(--chrome-hi);color:var(--cobalt-ink);}
+.field{display:flex;align-items:center;border:1px solid var(--hair);border-radius:var(--r-sm);overflow:hidden;background:var(--chrome-2);}
+.field input{appearance:none;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:12px;padding:6px 8px;width:100%;outline:none;}
+.insp-actions{display:flex;gap:7px;margin-top:14px;}
+.hint{font-size:10.5px;color:var(--ink-3);line-height:1.4;margin-top:8px;}
+
+/* COPILOT */
+.copilot-region{display:flex;flex-direction:column;min-height:0;position:relative;border-bottom:0;}
+.copilot-resize-handle{height:6px;flex:none;cursor:ns-resize;touch-action:none;border-bottom:1px solid var(--hair);background:var(--chrome-hi);}
+.copilot-resize-handle:hover{background:var(--cobalt-line);}
+.copilot-hd-actions{margin-left:auto;display:inline-flex;align-items:center;gap:4px;}
+.mode-tab{appearance:none;cursor:pointer;border:0;background:transparent;color:var(--ink-3);font-size:10px;font-weight:600;letter-spacing:.02em;padding:4px 10px;border-radius:999px;transition:background .14s,color .14s;}
+.mode-tab:hover{color:var(--cobalt-ink);}
+.mode-tab.active{background:var(--cobalt);color:#fff;}
+.deep-toggle{border:1px solid var(--hair);border-radius:999px;}
+.deep-toggle.active{border-color:var(--cobalt);}
+.copilot-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px;}
+.copilot-log.empty{justify-content:center;}
+.msg{display:flex;flex-direction:column;gap:4px;max-width:96%;}
+.msg .who{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-4);}
+.msg .bub{font-size:12px;line-height:1.5;padding:9px 11px;border-radius:10px;border:1px solid var(--hair);}
+.msg.user{align-self:flex-end;align-items:flex-end;}
+.msg.user .bub{background:var(--cobalt);color:#fff;border-color:var(--cobalt);border-bottom-right-radius:4px;}
+.msg.bot .bub{background:var(--chrome-hi);color:var(--ink);border-bottom-left-radius:4px;}
+.dots span{animation:dot-blink 1.2s infinite both;}
+.dots span:nth-child(2){animation-delay:.2s;}
+.dots span:nth-child(3){animation-delay:.4s;}
+@keyframes dot-blink{0%,80%,100%{opacity:.2;}40%{opacity:1;}}
+.msg .cite{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--ink-3);margin-top:7px;padding-top:7px;border-top:1px solid var(--hair-2);display:flex;flex-direction:column;gap:3px;}
+.msg .cite .ref{color:var(--cobalt-ink);}
+.msg .cite .ref::before{content:"§ ";color:var(--ink-4);}
+.plan-steps{margin:6px 0 0;padding-left:16px;}
+.copilot-confirm{margin-top:9px;}
+.result-card{margin-top:8px;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;background:var(--chrome-2);}
+.result-card .metric-row{display:flex;flex-wrap:wrap;gap:8px;}
+.result-card .metric-pill{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--ink-2);background:var(--chrome-hi);border:1px solid var(--hair-2);border-radius:999px;padding:2px 8px;}
+.result-card .impacted{font-size:11px;color:var(--ink-3);margin-top:6px;}
+.chip{appearance:none;cursor:pointer;font-size:10px;font-weight:500;padding:5px 9px;border-radius:999px;border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink-2);transition:border-color .14s,color .14s;}
+.chip:hover{border-color:var(--cobalt-line);color:var(--cobalt-ink);}
+.copilot-chips{display:flex;gap:6px;flex-wrap:wrap;flex:none;margin-top:2px;}
+.copilot-welcome{display:flex;flex-direction:column;gap:10px;max-width:96%;}
+.copilot-welcome .bub{font-size:12px;line-height:1.5;padding:9px 11px;border-radius:10px;border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink);border-bottom-left-radius:4px;}
+.copilot-input{border-top:1px solid var(--hair);padding:9px 10px;display:flex;gap:8px;align-items:center;flex:none;}
+.copilot-input input{flex:1;appearance:none;border:1px solid var(--hair);background:var(--chrome-2);color:var(--ink);border-radius:var(--r-sm);padding:9px 10px;font-family:inherit;font-size:12px;outline:none;}
+.copilot-input input:focus{border-color:var(--cobalt-line);}
+.copilot-input input::placeholder{color:var(--ink-4);}
+.copilot-send{width:34px;height:34px;flex-shrink:0;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+/* Voice button */
+#voice-btn{display:inline-flex;align-items:center;gap:5px;padding:0 10px;height:34px;border-radius:var(--r-sm);border:1px solid var(--hair);background:var(--chrome-2);color:var(--ink-3);font-size:11px;font-family:inherit;cursor:pointer;flex-shrink:0;transition:all .15s;}
+#voice-btn svg{width:13px;height:13px;flex-shrink:0;}
+#voice-btn:hover{background:var(--chrome-hi);color:var(--ink);}
+#voice-btn.listening{background:rgba(111,155,255,.15);border-color:rgba(111,155,255,.5);color:#6f9bff;animation:v-pulse 1.4s ease-in-out infinite;}
+#voice-btn.thinking{background:rgba(240,136,64,.12);border-color:rgba(240,136,64,.4);color:#f08840;}
+#voice-btn.speaking{background:rgba(46,196,110,.12);border-color:rgba(46,196,110,.4);color:#2ec46e;}
+#voice-btn.error{background:rgba(230,80,60,.1);border-color:rgba(230,80,60,.4);color:#e6503c;}
+@keyframes v-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.aborted-tag{color:var(--ink-4);font-style:italic;}
+.mode-badge{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--chrome-2);border:1px solid var(--hair);color:var(--ink-3);font-size:8px;letter-spacing:.08em;}
+
+/* TIMELINE */
+.timeline{display:flex;flex-direction:column;height:100%;}
+.tl-bar{display:flex;align-items:center;gap:14px;padding:14px 16px 10px;border-bottom:1px solid var(--hair-2);flex:none;}
+.tl-transport{display:inline-flex;gap:3px;align-items:center;}
+.tbtn{appearance:none;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink-2);border-radius:var(--r-sm);transition:background .12s,color .12s;}
+.tbtn:hover{color:var(--ink);border-color:var(--ink-3);}
+.tbtn svg{width:15px;height:15px;}
+.tbtn.play{width:36px;background:var(--cobalt);border-color:var(--cobalt);color:#fff;}
+.tbtn.play:hover{background:var(--cobalt-ink);}
+.tl-clock{display:flex;align-items:baseline;gap:8px;}
+.tl-clock .t{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:22px;letter-spacing:-.02em;}
+.tl-clock .dow{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--ink-4);letter-spacing:.04em;text-transform:uppercase;}
+.tl-clock .retime{appearance:none;cursor:pointer;align-self:center;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--hair);background:var(--chrome-hi);color:var(--ink-3);border-radius:var(--r-sm);}
+.tl-clock .retime svg{width:15px;height:15px;}
+.day-control{display:inline-flex;align-items:center;gap:8px;}
+.day-control svg{width:15px;height:15px;color:var(--ink-3);flex:none;}
+.date-select{appearance:none;border:1px solid var(--hair);background:var(--chrome-2);color:var(--ink);border-radius:var(--r-sm);padding:4px 7px;font-family:inherit;font-size:11px;outline:none;cursor:pointer;}
+.cong-readout{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink-2);padding:4px 8px;border:1px solid var(--hair);border-radius:999px;background:var(--chrome-2);}
+.cong-readout svg{width:13px;height:13px;color:var(--cobalt-ink);}
+.tl-speed{display:inline-flex;gap:2px;padding:2px;background:var(--chrome-2);border:1px solid var(--hair);border-radius:var(--r-sm);}
+.tl-speed button{appearance:none;cursor:pointer;border:0;background:transparent;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink-3);font-weight:600;padding:4px 7px;border-radius:4px;}
+.tl-speed button.on{background:var(--chrome-hi);color:var(--ink);}
+.tl-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.tl-stage{flex:1;display:flex;flex-direction:column;padding:10px 14px 12px;min-height:0;}
+.tl-ruler{position:relative;height:22px;border-bottom:1px solid var(--hair-2);flex:none;}
+.tl-tick{position:absolute;bottom:0;width:1px;height:6px;background:var(--hair);}
+.tl-tick.major{height:10px;background:var(--ink-4);}
+.tl-tick .tlab{position:absolute;bottom:14px;left:0;transform:translateX(-50%);font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:var(--ink-3);white-space:nowrap;}
+.tl-playzone{position:relative;flex:1;min-height:0;}
+.tl-playhead{position:absolute;top:-22px;bottom:0;width:0;pointer-events:none;z-index:5;}
+.tl-playhead .ph-line{position:absolute;top:0;bottom:0;left:0;width:1.5px;background:var(--cobalt);transform:translateX(-50%);}
+.tl-playhead .ph-grip{position:absolute;top:-7px;left:0;transform:translateX(-50%);width:12px;height:12px;background:var(--cobalt);border-radius:3px;cursor:grab;pointer-events:auto;}
+.tl-playhead .ph-grip::after{content:"";position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--cobalt);}
+.tl-scrub{position:absolute;inset:0;cursor:text;z-index:3;}
+.cong-chart{position:absolute;inset:0;width:100%;height:100%;}
+
+/* STATUS BAR */
+#statusbar{display:flex;align-items:stretch;background:var(--chrome-hi);border-top:1px solid var(--hair);font-family:'IBM Plex Mono',monospace;z-index:6;}
+.sb-cell{display:flex;align-items:center;gap:7px;padding:0 12px;border-right:1px solid var(--hair-2);white-space:nowrap;}
+.sb-cell:last-child{border-right:0;}
+.sb-cell .k{font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-4);}
+.sb-cell .v{font-size:11px;font-weight:600;color:var(--ink-2);}
+.sb-cell .v.cobalt{color:var(--cobalt-ink);}
+.sb-cell .v.good{color:var(--c-free);}
+.sb-cell.right{margin-left:auto;}
+.sb-cell.device{background:var(--cobalt-wash);}
+
+/* FIRST RUN */
+#firstrun{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:var(--paper);transition:opacity .55s;}
+#firstrun.hide{opacity:0;pointer-events:none;}
+.fr-card{max-width:560px;padding:40px;}
+.fr-eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--cobalt);margin-bottom:18px;}
+.fr-title{font-family:'Fraunces',serif;font-weight:600;font-size:44px;line-height:1.03;letter-spacing:-.02em;margin:0 0 16px;}
+.fr-title b{color:var(--cobalt);}
+.fr-lede{font-size:14.5px;line-height:1.55;color:var(--ink-2);max-width:460px;margin-bottom:26px;}
+.fr-meta{display:flex;gap:26px;margin-bottom:30px;}
+.fr-meta .m .k{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);}
+.fr-meta .m .v{font-family:'Fraunces',serif;font-size:18px;font-weight:600;margin-top:3px;}
+.fr-bar{height:4px;border-radius:999px;background:var(--chrome-2);border:1px solid var(--hair);overflow:hidden;margin-bottom:10px;}
+.fr-fill{height:100%;background:var(--cobalt);border-radius:999px;transition:width .3s linear;}
+.fr-loadline{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-3);min-height:16px;}
+.fr-loadline b{color:var(--c-free);}
+.agent-pill{display:inline-flex;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:9.5px;padding:2px 8px;border-radius:999px;white-space:nowrap;font-weight:500;}
+.agent-trace{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;padding-top:7px;border-top:1px solid var(--hair-2);}
+.planning-bub{padding:10px 12px;}
+.step-list{display:flex;flex-direction:column;gap:5px;}
+.step-row{display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.4;animation:fadeSlideIn .25s ease;}
+@keyframes fadeSlideIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.step-dot{width:6px;height:6px;border-radius:50%;flex:none;}
+.step-agent{font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:600;min-width:110px;flex:none;}
+.step-summary{color:var(--ink-2);font-size:11px;}
+.step-toggle{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--cobalt-ink);cursor:pointer;margin-bottom:7px;padding-bottom:5px;border-bottom:1px solid var(--hair-2);user-select:none;}
+.scn-item .badge.sports{background:var(--cobalt-wash);color:var(--cobalt-ink);border-color:var(--cobalt-line);}
+.scn-item .badge.music{background:rgba(240,136,64,.16);color:#f0a840;border-color:rgba(240,136,64,.4);}
+.scn-item .badge.arts{background:rgba(46,196,110,.14);color:#2ec46e;border-color:rgba(46,196,110,.4);}
+.scn-item .badge.fifa{background:rgba(192,156,36,.18);color:#c09224;border-color:rgba(192,156,36,.5);}
+
+/* SMALL SCREEN */
+#smallscreen-notice{display:none;}
+@media(max-width:880px){
+  #smallscreen-notice{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--paper);padding:24px;text-align:center;}
+  .ssn-card{max-width:360px;display:flex;flex-direction:column;align-items:center;gap:12px;}
+  .ssn-card .mark{font-family:'Fraunces',serif;font-weight:600;font-size:30px;}
+  .ssn-card .mark b{color:var(--cobalt);}
+}
+</style>
+</head>
+<body data-view="sim">
+
+<!-- FIRST RUN SPLASH -->
+<div id="firstrun">
+  <div class="fr-card">
+    <div class="fr-eyebrow">flowBOS · Digital Twin</div>
+    <h1 class="fr-title">Boston,<br><b>Simulated</b>.</h1>
+    <p class="fr-lede">The city's full street graph and MBTA schedules, live in your browser. Scrub through game day, drop a closure, watch the network respond.</p>
+    <div class="fr-meta">
+      <div class="m"><div class="k">Nodes</div><div class="v">21,847</div></div>
+      <div class="m"><div class="k">Edges</div><div class="v">58,214</div></div>
+      <div class="m"><div class="k">Transit routes</div><div class="v">196</div></div>
+      <div class="m"><div class="k">Scenario</div><div class="v" id="fr-scenario">Live Events</div></div>
+    </div>
+    <div class="fr-bar"><div class="fr-fill" id="load-fill" style="width:0%"></div></div>
+    <div class="fr-loadline" id="load-line">Initializing graph…</div>
+  </div>
+</div>
+
+<!-- SHELL -->
+<div id="shell">
+
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="tb-zone tb-left">
+      <div class="brand">
+        <span class="mark">Flow<b>BOS</b></span>
+        <span class="sub">Digital Twin · Boston</span>
+      </div>
+      <div class="viewseg" role="tablist">
+        <button id="btn-sim" class="on" onclick="setView('sim')" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Simulate
+        </button>
+        <button id="btn-edit" onclick="setView('edit')" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+          Edit
+        </button>
+      </div>
+    </div>
+    <div class="tb-zone tb-center">
+      <div class="searchbar" id="searchbar">
+        <span class="sb-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></span>
+        <input class="sb-input" id="search-input" placeholder="Search Boston streets, intersections…"
+          oninput="onSearchInput(this.value)"
+          onkeydown="onSearchKey(event)"
+          autocomplete="off" />
+        <span class="sb-kbd">⌘K</span>
+        <div class="sb-results" id="sb-results"></div>
+      </div>
+    </div>
+    <div class="tb-zone tb-right">
+      <div class="viewseg" style="font-size:11px" id="model-seg" title="Demand model">
+        <button class="on" onclick="selectModel(this,'XGBoost')">XGBoost</button>
+        <button onclick="selectModel(this,'GNN')">GNN</button>
+      </div>
+      <button class="btn btn-sm ghost" id="run-btn" onclick="runBaseline()">Baseline</button>
+      <div class="statuschip" data-state="idle" id="status-chip">
+        <span class="dot"></span>
+        <span id="status-label">Ready</span>
+      </div>
+      <div class="dock-toggles">
+        <button class="iconbtn on" id="tgl-left" onclick="toggleDock('left')" title="Left panel" aria-label="Toggle left panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+        </button>
+        <button class="iconbtn on" id="tgl-bottom" onclick="toggleDock('bottom')" title="Bottom panel" aria-label="Toggle bottom panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg>
+        </button>
+        <button class="iconbtn on" id="tgl-right" onclick="toggleDock('right')" title="Right panel" aria-label="Toggle right panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+        </button>
+      </div>
+      <button class="iconbtn" onclick="toggleTheme()" title="Theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="btn btn-sm ghost" onclick="resetAll()">Reset</button>
+    </div>
+  </div>
+
+  <!-- LEFT DOCK -->
+  <div id="dock-left" class="dock">
+    <!-- Live events (sim view) -->
+    <section class="region grow v-sim">
+      <div class="region-hd">
+        <span class="lbl">Live Events</span>
+        <span class="spacer"></span>
+        <span class="meta" id="events-source" style="font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--c-free)">live</span>
+      </div>
+      <div class="region-body" style="padding:8px">
+        <div class="scn" id="scn-list">
+          <div class="outliner-empty">
+            <div class="ee-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+            <div style="font-size:11px;color:var(--ink-4)">Loading live events…</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Edit type picker (edit view) -->
+    <section class="region v-edit">
+      <div class="region-hd"><span class="lbl">Edit type</span></div>
+      <div class="region-body">
+        <div class="tool-list">
+          <button class="tool-row active" onclick="selectTool(this)">
+            <span class="ti">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+            </span>
+            <span class="tt">
+              <span class="nm">Road closure</span>
+              <span class="ds">Block a segment between two intersections</span>
+            </span>
+          </button>
+          <button class="tool-row" onclick="selectTool(this)">
+            <span class="ti">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 8v4l3 3"/></svg>
+            </span>
+            <span class="tt">
+              <span class="nm">Demand surge</span>
+              <span class="ds">Inject or relieve demand at an intersection</span>
+            </span>
+          </button>
+        </div>
+        <div class="dirty-note" style="margin-top:10px">Click the first intersection on the map.</div>
+      </div>
+    </section>
+
+    <!-- Scene outliner (edit view) -->
+    <section class="region grow v-edit">
+      <div class="region-hd">
+        <span class="lbl">Scene</span>
+        <span class="spacer"></span>
+        <span class="meta">3 obj</span>
+      </div>
+      <div class="region-body">
+        <div class="outliner">
+          <div class="out-row sel" onclick="selectOutlinerRow(this)">
+            <span class="od" style="background:var(--c-sev)"></span>
+            <span class="on">Brookline Ave closure</span>
+            <span class="otype">closure</span>
+            <span class="ovis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          </div>
+          <div class="out-row" onclick="selectOutlinerRow(this)">
+            <span class="od" style="background:var(--c-heavy)"></span>
+            <span class="on">Kenmore Sq surge</span>
+            <span class="otype">surge</span>
+            <span class="ovis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          </div>
+          <div class="out-row" onclick="selectOutlinerRow(this)">
+            <span class="od" style="background:var(--c-sev)"></span>
+            <span class="on">Yawkey Way closure</span>
+            <span class="otype">closure</span>
+            <span class="ovis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MAP VIEWPORT -->
+  <div id="viewport">
+    <div id="map"></div>
+
+    <!-- Mode banner -->
+    <div class="vp-hud tl">
+      <div class="mode-banner" id="mode-banner">
+        <div class="ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </div>
+        <div class="tx">
+          <div class="a" id="mode-label">Simulate</div>
+          <div class="b" id="banner-scenario">Red Sox post-game · Sep 2026</div>
+        </div>
+      </div>
+      <select id="scenario-picker" class="scenario-picker" onchange="pickScenario(this.value)">
+        <option value="">Loading live events…</option>
+      </select>
+      <div id="weather-chip" class="weather-chip" style="display:none"></div>
+    </div>
+
+    <!-- Legend -->
+    <div class="vp-hud bl">
+      <div class="vp-chip">
+        <div class="legend-inner">
+          <span class="lt">Congestion</span>
+          <div class="legend-ramp"></div>
+          <span class="legend-ends">Free</span>
+          <span class="legend-ends">→</span>
+          <span class="legend-ends">Gridlock</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TR chip -->
+    <div class="vp-hud tr">
+      <div class="vp-chip" id="surge-chip">
+        <span class="dot" id="surge-dot" style="background:var(--c-mod)"></span>
+        <span id="surge-label">Loading scenario…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM DOCK (TIMELINE) -->
+  <div id="dock-bottom" class="dock">
+    <div class="timeline">
+      <div class="tl-bar">
+        <!-- Transport -->
+        <div class="tl-transport">
+          <button class="tbtn" title="Jump to start" onclick="seekTo(0)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 20L9 12l10-8v16z"/><line x1="5" y1="4" x2="5" y2="20"/></svg>
+          </button>
+          <button class="tbtn" title="Step back" onclick="stepBy(-1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 20L9 12l10-8v16z"/></svg>
+          </button>
+          <button class="tbtn play" id="play-btn" onclick="togglePlay()">
+            <svg id="play-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </button>
+          <button class="tbtn" title="Step forward" onclick="stepBy(1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </button>
+          <button class="tbtn" title="Jump to end" onclick="seekTo(100)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4l10 8-10 8V4z"/><line x1="19" y1="4" x2="19" y2="20"/></svg>
+          </button>
+        </div>
+
+        <!-- Clock -->
+        <div class="tl-clock">
+          <span class="t" id="clock-display">17:00</span>
+          <span class="dow" id="clock-date">Mon · Jun 27 2026</span>
+          <button class="retime" title="Reset to start of day" onclick="resetSim()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+        </div>
+
+        <!-- Day picker -->
+        <div class="day-control">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <select class="date-select" id="month-select" onchange="onDateChange()">
+            <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+            <option>May</option><option>Jun</option><option>Jul</option><option>Aug</option>
+            <option>Sep</option><option>Oct</option><option>Nov</option><option>Dec</option>
+          </select>
+          <select class="date-select" id="day-select" onchange="onDateChange()"></select>
+        </div>
+
+        <div class="tl-right">
+          <div class="cong-readout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span id="cong-label">Network · 74%</span>
+          </div>
+          <div class="tl-speed" id="speed-seg">
+            <button onclick="setSpeed(this,0.5)">0.5×</button>
+            <button class="on" onclick="setSpeed(this,1)">1×</button>
+            <button onclick="setSpeed(this,2)">2×</button>
+            <button onclick="setSpeed(this,4)">4×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tl-stage">
+        <div class="tl-ruler" id="tl-ruler"></div>
+        <div class="tl-playzone" id="tl-playzone">
+          <svg class="cong-chart" id="cong-chart" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polyline id="cong-fill" points="" fill="rgba(111,155,255,0.12)" stroke="none"/>
+            <polyline id="cong-line" points="" fill="none" stroke="var(--cobalt)" stroke-width="0.8" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="tl-playhead" id="playhead" style="left:33.3%">
+            <div class="ph-grip" id="ph-grip"></div>
+            <div class="ph-line"></div>
+          </div>
+          <div class="tl-scrub" id="tl-scrub"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT DOCK -->
+  <div id="dock-right" class="dock">
+    <!-- Sim: Warnings / Details tabs -->
+    <section class="region grow v-sim" style="max-height:45%">
+      <div class="region-hd">
+        <span class="tabset">
+          <button class="on" id="tab-warn" onclick="switchTab('warn')">Warnings</button>
+          <button id="tab-details" onclick="switchTab('details')">Details</button>
+        </span>
+        <span class="spacer"></span>
+        <span class="meta" id="warn-count">2</span>
+      </div>
+      <div class="region-body" id="right-body">
+        <!-- warnings panel -->
+        <div id="panel-warn">
+          <div class="warn-row danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div class="wt">
+              <b>Storrow Drive at capacity</b>
+              <div>Outbound Storrow is at 98% utilisation. Rerouting via Comm Ave will create secondary spillback.</div>
+              <span class="wref">BTD Policy 2.4.1 — Event Traffic Management</span>
+            </div>
+          </div>
+          <div class="warn-row warn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div class="wt">
+              <b>Kenmore Sq pressure spike</b>
+              <div>Intersection pressure 0.92 — exceeds the 0.85 threshold. Green Line headway reduction recommended.</div>
+              <span class="wref">MBTA Service Guidelines § 5.2</span>
+            </div>
+          </div>
+        </div>
+        <!-- details panel -->
+        <div id="panel-details" style="display:none">
+          <div class="insp-empty">
+            <div class="insp-empty ee-ico ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:19px;height:19px"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="big">Nothing selected</div>
+            <div class="sm">Click an intervention pin on the map to see its details.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Edit: Inspector -->
+    <section class="region v-edit" style="max-height:60%">
+      <div class="region-hd"><span class="lbl">Inspector</span></div>
+      <div class="region-body">
+        <div class="insp-head">
+          <span class="ih-ico" style="background:var(--c-sev)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:17px;height:17px"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+          </span>
+          <div class="ih-tx">
+            <div class="a">Brookline Ave closure</div>
+            <div class="b">closure</div>
+          </div>
+        </div>
+        <div class="prop"><span class="pk">Street</span><span class="pv">Brookline Ave</span></div>
+        <div class="prop"><span class="pk">Location</span><span class="pv mono">42.3467, -71.1007</span></div>
+        <div class="prop"><span class="pk">Sealed edges</span><span class="pv mono">4</span></div>
+        <div class="insp-actions">
+          <button class="btn btn-sm primary" onclick="applyInspector()">Apply &amp; recompute</button>
+          <button class="btn btn-sm ghost" onclick="deleteSelected()">Delete</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Copilot -->
+    <section class="region copilot-region grow" id="copilot-region" style="height:340px;flex:none;">
+      <div class="copilot-resize-handle" id="copilot-resize"></div>
+      <div class="region-hd">
+        <span class="lbl">Copilot · Claude</span>
+        <div class="copilot-hd-actions">
+          <button class="mode-tab" onclick="newChat()">+ New chat</button>
+          <button class="mode-tab deep-toggle" id="deep-toggle" onclick="toggleDeep()">🧠 Deep off</button>
+        </div>
+      </div>
+      <div class="copilot-log" id="copilot-log">
+      </div>
+      <div class="copilot-input">
+        <input id="copilot-input" placeholder="Ask in plain English…" onkeydown="handleKey(event)"/>
+        <button id="voice-btn" onclick="toggleVoice()" title="Voice copilot (Gemini Live)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span id="voice-lbl">Vera</span>
+        </button>
+        <button class="btn primary copilot-send" onclick="sendMessage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    <div class="sb-cell"><span class="k">Graph</span><span class="v cobalt">21,847 nodes · 58,214 edges</span></div>
+    <div class="sb-cell"><span class="k">Scenario</span><span class="v" id="sb-scenario">Loading…</span></div>
+    <div class="sb-cell"><span class="k">Model</span><span class="v">XGBoost demand</span></div>
+    <div class="sb-cell"><span class="k">Pressure</span><span class="v" id="sb-pressure" style="color:var(--ink-2)">—</span></div>
+    <div class="sb-cell"><span class="k">MBTA</span><span class="v" id="sb-mbta">—</span></div>
+    <div class="sb-cell right device"><span class="k">Engine</span><span class="v cobalt">On-device</span></div>
+  </div>
+</div>
+
+<!-- SMALL SCREEN NOTICE -->
+<div id="smallscreen-notice">
+  <div class="ssn-card">
+    <span class="mark">Flow<b>BOS</b></span>
+    <div style="font-size:19px;font-family:'Fraunces',serif">Best on a larger screen</div>
+    <div style="font-size:13px;line-height:1.55;color:var(--ink-2)">flowBOS's live map, timeline, and copilot need a wider viewport.</div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   First-run splash simulation
+   ========================================================= */
+const LOAD_STEPS = [
+  [15,  "Loading Boston street graph…"],
+  [35,  "Parsing MBTA GTFS feeds…"],
+  [55,  "Building edge index (58,214 edges)…"],
+  [72,  "Running baseline assignment…"],
+  [88,  "Seeding event demand model…"],
+  [100, "<b>Ready.</b>"],
+];
+let si = 0;
+const fillEl = document.getElementById('load-fill');
+const lineEl = document.getElementById('load-line');
+const frEl   = document.getElementById('firstrun');
+function bootStep() {
+  if (si >= LOAD_STEPS.length) {
+    setTimeout(() => frEl.classList.add('hide'), 600);
+    return;
+  }
+  const [pct, msg] = LOAD_STEPS[si++];
+  fillEl.style.width = pct + '%';
+  lineEl.innerHTML = msg;
+  setTimeout(bootStep, 340 + Math.random() * 200);
+}
+setTimeout(bootStep, 400);
+
+/* =========================================================
+   View switching (Simulate / Edit)
+   ========================================================= */
+function setView(v) {
+  document.body.setAttribute('data-view', v);
+  document.getElementById('btn-sim').classList.toggle('on', v === 'sim');
+  document.getElementById('btn-edit').classList.toggle('on', v === 'edit');
+  document.getElementById('mode-label').textContent = v === 'sim' ? 'Simulate' : 'Edit';
+}
+
+/* =========================================================
+   Dock toggles
+   ========================================================= */
+function toggleDock(side) {
+  const body = document.body;
+  const cls = 'no-' + side;
+  body.classList.toggle(cls);
+  document.getElementById('tgl-' + side).classList.toggle('on', !body.classList.contains(cls));
+}
+
+/* =========================================================
+   Theme toggle
+   ========================================================= */
+function toggleTheme() {
+  const html = document.documentElement;
+  html.setAttribute('data-theme', html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+}
+
+/* =========================================================
+   Timeline
+   ========================================================= */
+const START_MIN = 12 * 60; // noon
+const END_MIN   = 24 * 60; // midnight
+const SPAN = END_MIN - START_MIN;
+let currentMin = 17 * 60; // 5pm default
+let playing = false;
+let playInterval = null;
+
+// Build ruler ticks
+const ruler = document.getElementById('tl-ruler');
+for (let m = START_MIN; m <= END_MIN; m += 60) {
+  const major = (m % 180 === 0);
+  const el = document.createElement('div');
+  el.className = 'tl-tick' + (major ? ' major' : '');
+  el.style.left = ((m - START_MIN) / SPAN * 100) + '%';
+  if (major) {
+    const lbl = document.createElement('span');
+    lbl.className = 'tlab';
+    lbl.textContent = fmtMin(m);
+    el.appendChild(lbl);
+  }
+  ruler.appendChild(el);
+}
+
+function fmtMin(m) {
+  const h = Math.floor(m / 60) % 24;
+  const mm = m % 60;
+  return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+}
+
+function updateClock() {
+  document.getElementById('clock-display').textContent = fmtMin(currentMin);
+  const pct = (currentMin - START_MIN) / SPAN * 100;
+  document.getElementById('playhead').style.left = pct + '%';
+  // congestion level based on time (peaks around 10:30pm post-game)
+  const postGame = Math.max(0, 1 - Math.abs((currentMin - (EVENT_END_MIN + 15))) / 90);
+  const rushHour = Math.max(0, 1 - Math.abs((currentMin - 17 * 60 - 30)) / 90);
+  const cong = Math.round((0.35 + postGame * 0.55 + rushHour * 0.3) * 100);
+  document.getElementById('cong-label').textContent = 'Network · ' + Math.min(cong, 98) + '%';
+  updateTrafficLayer();
+}
+
+function seekTo(pct) {
+  currentMin = START_MIN + (pct / 100) * SPAN;
+  updateClock();
+}
+
+function stepBy(dir) {
+  currentMin = Math.max(START_MIN, Math.min(END_MIN, currentMin + dir * 30));
+  updateClock();
+}
+
+function togglePlay() {
+  playing = !playing;
+  const icon = document.getElementById('play-icon');
+  if (playing) {
+    icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    playInterval = setInterval(() => {
+      currentMin += 5;
+      if (currentMin >= END_MIN) { currentMin = START_MIN; }
+      updateClock();
+    }, 120);
+  } else {
+    icon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+    clearInterval(playInterval);
+  }
+}
+
+// Scrubber drag
+const scrub = document.getElementById('tl-scrub');
+const zone  = document.getElementById('tl-playzone');
+function seekFromClientX(x) {
+  const r = zone.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (x - r.left) / r.width));
+  currentMin = Math.round((START_MIN + frac * SPAN) / 30) * 30;
+  updateClock();
+}
+scrub.addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); seekFromClientX(e.clientX); });
+scrub.addEventListener('pointermove', e => { if (e.buttons === 1) seekFromClientX(e.clientX); });
+
+// Draw congestion curve (bell around 10:30pm game-end)
+function buildCongCurve() {
+  const pts = [];
+  const steps = 80;
+  for (let i = 0; i <= steps; i++) {
+    const m = START_MIN + (i / steps) * SPAN;
+    const postGame = Math.exp(-Math.pow((m - (EVENT_END_MIN + 15)) / 70, 2));
+    const rushHour = Math.exp(-Math.pow((m - (17 * 60 + 30)) / 60, 2)) * 0.5;
+    const base = 0.2 + Math.random() * 0.04;
+    const v = Math.min(1, base + postGame * 0.72 + rushHour * 0.35);
+    const x = (i / steps * 100).toFixed(2);
+    const y = ((1 - v) * 100).toFixed(2);
+    pts.push(x + ',' + y);
+  }
+  const line = '0,100 ' + pts.join(' ') + ' 100,100';
+  document.getElementById('cong-fill').setAttribute('points', line);
+  document.getElementById('cong-line').setAttribute('points', pts.join(' '));
+}
+buildCongCurve();
+updateClock();
+
+// Grip drag
+const grip = document.getElementById('ph-grip');
+grip.addEventListener('pointerdown', e => {
+  grip.setPointerCapture(e.pointerId);
+  e.stopPropagation();
+});
+grip.addEventListener('pointermove', e => {
+  if (e.buttons === 1) seekFromClientX(e.clientX);
+});
+
+/* =========================================================
+   Copilot resize
+   ========================================================= */
+const copilotRegion = document.getElementById('copilot-region');
+const resizeHandle  = document.getElementById('copilot-resize');
+let dragData = null;
+resizeHandle.addEventListener('pointerdown', e => {
+  dragData = { startY: e.clientY, startH: copilotRegion.offsetHeight };
+  resizeHandle.setPointerCapture(e.pointerId);
+});
+resizeHandle.addEventListener('pointermove', e => {
+  if (!dragData) return;
+  const next = dragData.startH + (dragData.startY - e.clientY);
+  copilotRegion.style.height = Math.max(180, Math.min(700, next)) + 'px';
+});
+resizeHandle.addEventListener('pointerup', () => { dragData = null; });
+
+/* =========================================================
+   Copilot interactions
+   ========================================================= */
+let deepOn = false;
+function toggleDeep() {
+  deepOn = !deepOn;
+  const btn = document.getElementById('deep-toggle');
+  btn.textContent = '🧠 Deep ' + (deepOn ? 'on' : 'off');
+  btn.classList.toggle('active', deepOn);
+}
+
+function appendMsg(role, text, streaming) {
+  const log = document.getElementById('copilot-log');
+  const chips = log.querySelector('.copilot-chips');
+  const msg = document.createElement('div');
+  msg.className = 'msg ' + role;
+  const label = role === 'user' ? 'You' : 'Copilot <span class="mode-badge">claude</span>';
+  // Convert **bold** and newlines to HTML
+  const html = text
+    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+    .replace(/\n/g, '<br>');
+  msg.innerHTML = `<span class="who">${label}</span><div class="bub">${html}</div>`;
+  if (chips) log.insertBefore(msg, chips);
+  else log.appendChild(msg);
+  log.scrollTop = log.scrollHeight;
+  return msg;
+}
+
+function showTyping() {
+  const log = document.getElementById('copilot-log');
+  const chips = log.querySelector('.copilot-chips');
+  const el = document.createElement('div');
+  el.className = 'msg bot typing-indicator';
+  el.id = 'typing-bubble';
+  el.innerHTML = '<span class="who">Copilot</span><div class="bub"><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>';
+  if (chips) log.insertBefore(el, chips);
+  else log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typing-bubble');
+  if (el) el.remove();
+}
+
+function getSimContext() {
+  const clock = document.getElementById('clock-display')?.textContent || '';
+  return { clock, scenario: ACTIVE_SCENARIO };
+}
+
+const _AGENT_META = {
+  find_events:           { label: 'EventForecaster',   color: '#6f9bff' },
+  forecast_demand:       { label: 'EventForecaster',   color: '#6f9bff' },
+  get_weather:           { label: 'WeatherAnalyst',    color: '#2ec46e' },
+  propose_interventions: { label: 'TrafficStrategist', color: '#f08840' },
+  transit_plan:          { label: 'TransitOps',        color: '#c46ef0' },
+  set_scenario:          { label: 'SceneController',   color: '#3ab8c4' },
+};
+
+function appendStepContainer() {
+  const log = document.getElementById('copilot-log');
+  const chips = log.querySelector('.copilot-chips');
+  const el = document.createElement('div');
+  el.className = 'msg bot';
+  el.id = 'step-container';
+  el.innerHTML = '<span class="who">Copilot <span class="mode-badge">planning</span></span><div class="bub planning-bub"><div class="step-list" id="step-list"></div></div>';
+  if (chips) log.insertBefore(el, chips);
+  else log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+function appendStep(container, step) {
+  const list = container.querySelector('.step-list');
+  if (!list) return;
+  const row = document.createElement('div');
+  row.className = 'step-row';
+  row.innerHTML = `<span class="step-dot" style="background:${step.color}"></span><span class="step-agent" style="color:${step.color}">${step.agent}</span><span class="step-summary">${step.summary}</span>`;
+  list.appendChild(row);
+  const log = document.getElementById('copilot-log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+function finalizeSteps(container, data) {
+  const who = container.querySelector('.who');
+  if (who) who.innerHTML = 'Copilot <span class="mode-badge">claude</span>';
+  const bub = container.querySelector('.bub');
+  if (!bub) return;
+
+  const stepRows = bub.querySelector('.step-list')?.innerHTML || '';
+  const stepCount = bub.querySelectorAll('.step-row').length;
+
+  const seen = new Set();
+  const pills = (data.trace || [])
+    .map(t => _AGENT_META[t] || { label: t, color: '#aab2bf' })
+    .filter(a => { if (seen.has(a.label)) return false; seen.add(a.label); return true; })
+    .map(a => `<span class="agent-pill" style="background:${a.color}1e;border:1px solid ${a.color}66;color:${a.color}">${a.label}</span>`)
+    .join('');
+
+  const html = (data.response || '')
+    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+    .replace(/\n/g, '<br>');
+
+  if (stepCount > 0) {
+    bub.innerHTML = `
+      <div class="step-toggle" onclick="var sl=this.nextElementSibling;sl.style.display=sl.style.display==='none'?'flex':'none';this.textContent=(this.textContent.startsWith('▸')?'▾ ':'▸ ')+'${stepCount} planning steps'">▾ ${stepCount} planning steps</div>
+      <div class="step-list" style="margin-bottom:8px">${stepRows}</div>
+      <div>${html}</div>
+      <div class="agent-trace">${pills}</div>`;
+  } else {
+    bub.innerHTML = `<div>${html}</div><div class="agent-trace">${pills}</div>`;
+  }
+
+  const log = document.getElementById('copilot-log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+async function callCopilot(message) {
+  showTyping();
+  let stepEl = null;
+  try {
+    const res = await fetch('/api/copilot/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, context: getSimContext() }),
+    });
+    if (!res.ok) {
+      removeTyping();
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      appendMsg('bot', `⚠ ${err.detail || 'Copilot unavailable.'}`);
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop();
+      for (const chunk of chunks) {
+        const eventLine = chunk.split('\n').find(l => l.startsWith('event: '));
+        const dataLine  = chunk.split('\n').find(l => l.startsWith('data: '));
+        if (!eventLine || !dataLine) continue;
+        const type = eventLine.replace('event: ', '').trim();
+        const data = JSON.parse(dataLine.replace('data: ', ''));
+        if (type === 'agent_step') {
+          if (!stepEl) { removeTyping(); stepEl = appendStepContainer(); }
+          appendStep(stepEl, data);
+        } else if (type === 'done') {
+          if (!stepEl) { removeTyping(); stepEl = appendStepContainer(); }
+          finalizeSteps(stepEl, data);
+          applyActions(data.actions || []);
+        }
+      }
+    }
+  } catch (e) {
+    removeTyping();
+    if (stepEl) stepEl.remove();
+    appendMsg('bot', '⚠ Could not reach copilot server. Make sure flowBOS server.py is running.');
+  }
+}
+
+function sendChip(el) {
+  const text = el.textContent.trim();
+  appendMsg('user', text);
+  callCopilot(text);
+}
+
+function sendMessage() {
+  const inp = document.getElementById('copilot-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  appendMsg('user', text);
+  callCopilot(text);
+}
+
+function handleKey(e) { if (e.key === 'Enter') sendMessage(); }
+
+// ── Search (Nominatim geocoder) ───────────────────────────────────────────────
+var _searchTimer = null;
+var _searchResults = [];
+var _searchIdx = -1;
+var _searchMarker = null;
+
+function onSearchInput(val) {
+  clearTimeout(_searchTimer);
+  if (!val.trim()) { closeSearch(); return; }
+  _searchTimer = setTimeout(() => geocodeSearch(val.trim()), 280);
+}
+
+async function geocodeSearch(q) {
+  const box = '-71.25,42.20,-70.85,42.50';
+  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q + ' Boston MA')}&format=json&limit=6&viewbox=${box}&bounded=1&addressdetails=1`;
+  try {
+    const r = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+    const data = await r.json();
+    _searchResults = data;
+    _searchIdx = -1;
+    renderSearchResults(data);
+  } catch (e) {
+    renderSearchResults([]);
+  }
+}
+
+function renderSearchResults(results) {
+  const drop = document.getElementById('sb-results');
+  if (!drop) return;
+  if (!results.length) {
+    drop.innerHTML = '<div class="sb-no-results">No results in Boston area</div>';
+    drop.classList.add('open');
+    return;
+  }
+  drop.innerHTML = results.map((r, i) => {
+    const main = r.name || r.display_name.split(',')[0];
+    const sub  = r.display_name.split(',').slice(1, 3).join(',').trim();
+    const icon = iconForType(r.type, r.class);
+    return `<div class="sb-result" data-idx="${i}" onclick="pickSearchResult(${i})">${icon}<div><div class="sb-result-main">${main}</div><div class="sb-result-sub">${sub}</div></div></div>`;
+  }).join('');
+  drop.classList.add('open');
+}
+
+function iconForType(type, cls) {
+  const svg = (d) => `<svg class="sb-result-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${d}</svg>`;
+  if (cls === 'highway' || type === 'residential' || type === 'primary') return svg('<path d="M3 12h18M3 6h6M3 18h6"/>');
+  if (cls === 'amenity' || type === 'stadium' || type === 'theatre') return svg('<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>');
+  if (type === 'subway_entrance' || cls === 'railway') return svg('<circle cx="12" cy="12" r="9"/><path d="M8 7h8M8 12h8M10 17l-2 4M14 17l2 4"/>');
+  return svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>');
+}
+
+function onSearchKey(e) {
+  const drop = document.getElementById('sb-results');
+  if (!drop || !drop.classList.contains('open')) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    _searchIdx = Math.min(_searchIdx + 1, _searchResults.length - 1);
+    highlightResult(_searchIdx);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    _searchIdx = Math.max(_searchIdx - 1, 0);
+    highlightResult(_searchIdx);
+  } else if (e.key === 'Enter' && _searchIdx >= 0) {
+    e.preventDefault();
+    pickSearchResult(_searchIdx);
+  } else if (e.key === 'Escape') {
+    closeSearch();
+  }
+}
+
+function highlightResult(idx) {
+  document.querySelectorAll('.sb-result').forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+}
+
+function pickSearchResult(idx) {
+  const r = _searchResults[idx];
+  if (!r || !_map) return;
+  const lon = parseFloat(r.lon), lat = parseFloat(r.lat);
+  _map.flyTo({ center: [lon, lat], zoom: 16, pitch: 52, speed: 1.4 });
+  // Drop a temporary pin
+  if (_searchMarker) _searchMarker.remove();
+  const el = document.createElement('div');
+  el.style.cssText = 'width:12px;height:12px;border-radius:50%;background:#6f9bff;border:2px solid #fff;box-shadow:0 0 0 4px rgba(111,155,255,.3)';
+  _searchMarker = new maplibregl.Marker({ element: el, anchor: 'center' })
+    .setLngLat([lon, lat])
+    .setPopup(new maplibregl.Popup({ offset: 14, className: 'map-popup' })
+      .setText(r.name || r.display_name.split(',')[0]))
+    .addTo(_map)
+    .togglePopup();
+  closeSearch();
+  document.getElementById('search-input').value = r.name || r.display_name.split(',')[0];
+}
+
+function closeSearch() {
+  const drop = document.getElementById('sb-results');
+  if (drop) drop.classList.remove('open');
+}
+
+// Close dropdown when clicking outside
+document.addEventListener('click', e => {
+  if (!e.target.closest('#searchbar')) closeSearch();
+});
+
+// ⌘K / Ctrl+K focuses the search input
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+    e.preventDefault();
+    document.getElementById('search-input')?.focus();
+  }
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
+function newChat() {
+  const log = document.getElementById('copilot-log');
+  // .copilot-chips MUST be a direct child of log — appendMsg/showTyping use insertBefore on it
+  log.innerHTML = `
+    <div class="copilot-welcome">
+      <span class="who">Copilot · Claude</span>
+      <div class="bub">I'm backed by <strong>5 agents</strong> — <span style="color:#6f9bff">EventForecaster</span> (Ticketmaster), <span style="color:#2ec46e">WeatherAnalyst</span> (Open-Meteo), <span style="color:#f08840">TrafficStrategist</span>, <span style="color:#c46ef0">TransitOps</span>, and <span style="color:#3ab8c4">SceneController</span>. Pick an event on the left, then ask me anything about tonight's network impact.</div>
+    </div>
+    <div class="copilot-chips" id="welcome-chips">
+      <button class="chip" onclick="sendChip(this)">What events hit Boston hardest this week?</button>
+      <button class="chip" onclick="sendChip(this)">Which venue stresses the network most tonight?</button>
+      <button class="chip" onclick="sendChip(this)">What should BTD pre-position right now?</button>
+    </div>`;
+}
+
+function applyPlan() {
+  const btn = document.getElementById('confirm-btn');
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = '✓ Applied';
+  document.getElementById('status-chip').setAttribute('data-state', 'recomputing');
+  document.getElementById('status-label').textContent = 'Recomputing';
+  setTimeout(() => {
+    document.getElementById('status-chip').setAttribute('data-state', 'idle');
+    document.getElementById('status-label').textContent = 'Ready';
+    const log = document.getElementById('copilot-log');
+    const resultDiv = document.createElement('div');
+    resultDiv.className = 'msg bot';
+    resultDiv.innerHTML = `<span class="who">Copilot <span class="mode-badge">agent</span></span>
+      <div class="bub">Plan applied. Network recomputed.
+        <div class="result-card" style="margin-top:8px">
+          <div class="metric-row">
+            <span class="metric-pill">pressure ▼0.231</span>
+            <span class="metric-pill">high-risk −28</span>
+            <span class="metric-pill">severe −19</span>
+          </div>
+          <div class="impacted" style="margin-top:6px">Most affected: Brookline Ave, Kenmore Sq, Storrow Dr outbound</div>
+          <button class="btn ghost btn-sm" style="margin-top:8px;font-size:11px;padding:4px 10px">↩ Revert to baseline</button>
+        </div>
+      </div>`;
+    log.appendChild(resultDiv);
+    log.scrollTop = log.scrollHeight;
+    buildCongCurve(); // re-render with relief applied
+  }, 2200);
+}
+
+/* Warnings / Details tab */
+function switchTab(tab) {
+  document.getElementById('tab-warn').classList.toggle('on', tab === 'warn');
+  document.getElementById('tab-details').classList.toggle('on', tab === 'details');
+  document.getElementById('panel-warn').style.display = tab === 'warn' ? '' : 'none';
+  document.getElementById('panel-details').style.display = tab === 'details' ? '' : 'none';
+  document.getElementById('warn-count').style.display = tab === 'warn' ? '' : 'none';
+}
+
+/* Model toggle */
+function selectModel(btn, name) {
+  document.querySelectorAll('#model-seg button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  document.querySelector('#statusbar .sb-cell:nth-child(3) .v').textContent = name + ' demand';
+  triggerRecompute();
+}
+
+/* Speed toggle */
+let playSpeed = 1;
+function setSpeed(btn, spd) {
+  playSpeed = spd;
+  document.querySelectorAll('#speed-seg button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  if (playing) {
+    clearInterval(playInterval);
+    playInterval = setInterval(() => {
+      currentMin += 5 * playSpeed;
+      if (currentMin >= END_MIN) currentMin = START_MIN;
+      updateClock();
+    }, 120);
+  }
+}
+
+// ── Date picker + reset ───────────────────────────────────────────────────────
+const _MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const _DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+function initDatePicker() {
+  const now = new Date();
+  const mSel = document.getElementById('month-select');
+  const dSel = document.getElementById('day-select');
+  if (!mSel || !dSel) return;
+
+  // Set month to today
+  mSel.value = _MONTHS[now.getMonth()];
+
+  // Fill days for this month, select today's day
+  _fillDays(now.getMonth(), now.getFullYear(), now.getDate());
+}
+
+function _fillDays(monthIdx, year, selectDay) {
+  const dSel = document.getElementById('day-select');
+  if (!dSel) return;
+  const count = new Date(year, monthIdx + 1, 0).getDate();
+  dSel.innerHTML = Array.from({ length: count }, (_, i) => {
+    const d = i + 1;
+    return `<option${d === selectDay ? ' selected' : ''}>${d}</option>`;
+  }).join('');
+}
+
+function onDateChange() {
+  const mSel = document.getElementById('month-select');
+  const dSel = document.getElementById('day-select');
+  if (!mSel || !dSel) return;
+
+  const monthIdx = _MONTHS.indexOf(mSel.value);
+  const day      = parseInt(dSel.value, 10);
+  const year     = new Date().getFullYear();
+
+  // Refill days when month changes (different month lengths)
+  const prevCount = dSel.options.length;
+  const newCount  = new Date(year, monthIdx + 1, 0).getDate();
+  if (prevCount !== newCount) _fillDays(monthIdx, year, Math.min(day, newCount));
+
+  // Update the clock date label
+  const d = new Date(year, monthIdx, day);
+  const dateStr = `${_DAY_NAMES[d.getDay()]} · ${_MONTHS[monthIdx]} ${day} ${year}`;
+  const cd = document.getElementById('clock-date');
+  if (cd) cd.textContent = dateStr;
+
+  // Filter the loaded events to this date and re-render the left panel
+  const filtered = (_events || []).filter(ev => {
+    const evDate = new Date(ev.start_iso);
+    return evDate.getMonth() === monthIdx && evDate.getDate() === day;
+  });
+
+  renderEventsList(filtered.length ? filtered : []);
+
+  if (filtered.length) {
+    pickScenario(filtered[0].id);
+  } else {
+    // No events on this date — clear scenario and show empty state
+    const chip = document.getElementById('surge-chip');
+    if (chip) { const lbl = chip.querySelector('#surge-label'); if (lbl) lbl.textContent = 'No events'; }
+  }
+
+  // Reset sim clock to noon on the new day
+  resetSim();
+}
+
+function resetSim() {
+  if (playInterval) { clearInterval(playInterval); playInterval = null; }
+  playing = false;
+  const btn  = document.getElementById('play-btn');
+  const icon = document.getElementById('play-icon');
+  if (btn)  btn.classList.remove('playing');
+  if (icon) icon.setAttribute('points', '5 3 19 12 5 21 5 3');
+  currentMin = START_MIN;
+  updateClock();
+  buildCongCurve();
+  updateTrafficLayer();
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
+/* Saved sims */
+function selectSim(el) {
+  document.querySelectorAll('#scn-list .scn-item').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  const name = el.querySelector('.nm').textContent;
+  document.getElementById('sim-name-input').value = name;
+}
+
+function saveSim() {
+  const name = document.getElementById('sim-name-input').value.trim() || 'Untitled';
+  const list = document.getElementById('scn-list');
+  const existing = [...list.querySelectorAll('.nm')].find(n => n.textContent === name);
+  if (!existing) {
+    const item = document.createElement('div');
+    item.className = 'scn-item active';
+    item.setAttribute('onclick', 'selectSim(this)');
+    item.innerHTML = `<span class="badge">SIM</span><span class="grow"><div class="nm">${name}</div><div class="mt">0 interventions</div></span>`;
+    list.querySelectorAll('.scn-item').forEach(s => s.classList.remove('active'));
+    list.appendChild(item);
+  }
+}
+
+/* Edit tool picker */
+function selectTool(btn) {
+  document.querySelectorAll('.tool-row').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+/* Scene outliner */
+function selectOutlinerRow(el) {
+  document.querySelectorAll('#outliner .out-row').forEach(r => r.classList.remove('sel'));
+  el.classList.add('sel');
+}
+
+/* Inspector apply / delete */
+function applyInspector() {
+  triggerRecompute();
+}
+
+function deleteSelected() {
+  const sel = document.querySelector('#outliner .out-row.sel');
+  if (sel) {
+    sel.style.opacity = '0';
+    sel.style.transition = 'opacity .2s';
+    setTimeout(() => sel.remove(), 200);
+  }
+}
+
+/* Run baseline */
+function runBaseline() {
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  btn.textContent = 'Running…';
+  triggerRecompute(1400, () => { btn.disabled = false; btn.textContent = 'Baseline'; });
+}
+
+/* Reset */
+function resetAll() {
+  if (!confirm('Reset to baseline? All edits will be cleared.')) return;
+  document.querySelectorAll('#outliner .out-row').forEach(r => r.remove());
+  currentMin = 17 * 60;
+  updateClock();
+  buildCongCurve();
+}
+
+/* Shared recompute animation */
+function triggerRecompute(dur, cb) {
+  const chip = document.getElementById('status-chip');
+  const lbl = document.getElementById('status-label');
+  chip.setAttribute('data-state', 'recomputing');
+  lbl.textContent = 'Recomputing';
+  setTimeout(() => {
+    chip.setAttribute('data-state', 'idle');
+    lbl.textContent = 'Ready';
+    if (cb) cb();
+  }, dur || 1800);
+}
+
+/* ── MapLibre 3D map ─────────────────────────────────────────── */
+var _map = null;
+var _mapReady = false;
+var _sceneMarkers = [];
+var _events = [];
+// Active scenario state — driven by the picker and the copilot's set_scenario action.
+var EVENT_END_MIN = 22 * 60 + 20;   // Red Sox post-game default (~22:20 peak egress)
+var ACTIVE_SCENARIO = 'Red Sox · Fenway Park';
+
+// OSM road name → congestion baseline (used by loadOSMRoads)
+const OSM_ROADS = [
+  { osmName:'Storrow Drive',         name:'Storrow Drive',       base:0.92 },
+  { osmName:'Brookline Avenue',      name:'Brookline Ave',       base:0.95 },
+  { osmName:'Commonwealth Avenue',   name:'Commonwealth Ave',    base:0.78 },
+  { osmName:'Beacon Street',         name:'Beacon St',           base:0.62 },
+  { osmName:'Boylston Street',       name:'Boylston St',         base:0.68 },
+  { osmName:'Massachusetts Avenue',  name:'Mass Ave',            base:0.65 },
+  { osmName:'Jersey Street',         name:'Jersey St',           base:0.88 },
+  { osmName:'Lansdowne Street',      name:'Lansdowne St',        base:0.86 },
+  { osmName:'Huntington Avenue',     name:'Huntington Ave',      base:0.60 },
+  { osmName:'The Fenway',            name:'The Fenway',          base:0.80 },
+  { osmName:'Causeway Street',       name:'Causeway St',         base:0.88 },
+  { osmName:'Canal Street',          name:'Canal St',            base:0.82 },
+  { osmName:'Merrimac Street',       name:'Merrimac St',         base:0.70 },
+  { osmName:'Washington Street',     name:'Washington St',       base:0.65 },
+  { osmName:'Tremont Street',        name:'Tremont St',          base:0.58 },
+  { osmName:'Congress Street',       name:'Congress St',         base:0.60 },
+  { osmName:'Gainsborough Street',   name:'Gainsborough St',     base:0.55 },
+  { osmName:'Cambridge Street',      name:'Cambridge St',        base:0.68 },
+  { osmName:'Park Drive',            name:'Park Drive',          base:0.74 },
+  { osmName:'The Riverway',          name:'The Riverway',        base:0.58 },
+  { osmName:'Charlesgate East',      name:'Charlesgate E',       base:0.80 },
+  { osmName:'Charlesgate West',      name:'Charlesgate W',       base:0.80 },
+  { osmName:'Leverett Circle',       name:'Leverett Circle',     base:0.75 },
+  { osmName:'Kenmore Street',        name:'Kenmore St',          base:0.82 },
+  // FIFA Fan Festival corridors — City Hall Plaza / Government Center
+  { osmName:'New Chardon Street',    name:'New Chardon St',      base:0.88 },
+  { osmName:'City Hall Avenue',      name:'City Hall Ave',       base:0.92 },
+  { osmName:'Court Street',          name:'Court St',            base:0.85 },
+  { osmName:'State Street',          name:'State St',            base:0.78 },
+  { osmName:'Summer Street',         name:'Summer St',           base:0.72 },
+  { osmName:'Seaport Boulevard',     name:'Seaport Blvd',        base:0.75 },
+];
+
+async function loadOSMRoads() {
+  const bbox = '42.33,-71.13,42.40,-71.03';
+  const lines = OSM_ROADS.map(r =>
+    `way["name"="${r.osmName}"]["highway"](${bbox});`
+  ).join('\n');
+  const query = `[out:json][timeout:25];(\n${lines}\n);out geom;`;
+
+  const resp = await fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(query),
+  });
+  if (!resp.ok) throw new Error('Overpass ' + resp.status);
+
+  const osm = await resp.json();
+  const byOsmName = Object.fromEntries(OSM_ROADS.map(r => [r.osmName, r]));
+  const features = [];
+
+  for (const el of (osm.elements || [])) {
+    if (el.type !== 'way' || !el.geometry || !el.tags?.name) continue;
+    const cfg = byOsmName[el.tags.name];
+    if (!cfg) continue;
+    features.push({
+      type: 'Feature',
+      properties: { name: cfg.name, base: cfg.base },
+      geometry: { type: 'LineString', coordinates: el.geometry.map(n => [n.lon, n.lat]) },
+    });
+  }
+
+  if (!features.length) throw new Error('no features');
+  return { type: 'FeatureCollection', features };
+}
+
+// Placeholder segments (replaced with real OSM geometry on load)
+var TRAFFIC_SEGMENTS = {
+  type: 'FeatureCollection',
+  features: [
+    { type:'Feature', properties:{ name:'Storrow Drive', base:0.92 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0820,42.3533],[-71.0900,42.3530],[-71.0980,42.3524],
+        [-71.1050,42.3518],[-71.1130,42.3512],[-71.1220,42.3505] ]}},
+    { type:'Feature', properties:{ name:'Brookline Ave', base:0.95 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.1051,42.3440],[-71.1030,42.3455],[-71.1012,42.3468],
+        [-71.1006,42.3484] ]}},
+    { type:'Feature', properties:{ name:'Commonwealth Ave', base:0.78 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0870,42.3512],[-71.0940,42.3506],[-71.1006,42.3484],
+        [-71.1080,42.3478],[-71.1150,42.3472] ]}},
+    { type:'Feature', properties:{ name:'Beacon St', base:0.62 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0870,42.3515],[-71.0950,42.3510],[-71.1010,42.3503],
+        [-71.1080,42.3497] ]}},
+    { type:'Feature', properties:{ name:'Boylston St', base:0.68 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0833,42.3453],[-71.0900,42.3458],[-71.0960,42.3462],
+        [-71.1030,42.3450],[-71.1090,42.3443] ]}},
+    { type:'Feature', properties:{ name:'Mass Ave', base:0.65 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0832,42.3535],[-71.0832,42.3510],[-71.0832,42.3483],
+        [-71.0832,42.3453] ]}},
+    { type:'Feature', properties:{ name:'Jersey St', base:0.88 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0957,42.3462],[-71.0972,42.3467],[-71.0990,42.3468] ]}},
+    { type:'Feature', properties:{ name:'Lansdowne St', base:0.86 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0994,42.3455],[-71.0980,42.3458],[-71.0965,42.3462] ]}},
+    { type:'Feature', properties:{ name:'Huntington Ave', base:0.60 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0832,42.3407],[-71.0880,42.3430],[-71.0930,42.3455],
+        [-71.0960,42.3463] ]}},
+    { type:'Feature', properties:{ name:'Fenway St', base:0.80 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0972,42.3467],[-71.0972,42.3450],[-71.0970,42.3435] ]}},
+    // TD Garden / North Station area
+    { type:'Feature', properties:{ name:'Causeway St', base:0.88 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0755,42.3662],[-71.0680,42.3660],[-71.0621,42.3662],
+        [-71.0570,42.3658],[-71.0530,42.3655] ]}},
+    { type:'Feature', properties:{ name:'Canal St', base:0.82 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0740,42.3645],[-71.0680,42.3643],[-71.0621,42.3645],
+        [-71.0570,42.3640] ]}},
+    { type:'Feature', properties:{ name:'Leverett Connector', base:0.75 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0680,42.3662],[-71.0690,42.3680],[-71.0700,42.3700],
+        [-71.0710,42.3720] ]}},
+    { type:'Feature', properties:{ name:'Merrimac St', base:0.70 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0680,42.3620],[-71.0640,42.3618],[-71.0600,42.3615],
+        [-71.0560,42.3613] ]}},
+    // Downtown / Congress St area
+    { type:'Feature', properties:{ name:'Washington St', base:0.65 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0600,42.3600],[-71.0608,42.3570],[-71.0612,42.3540],
+        [-71.0615,42.3510] ]}},
+    { type:'Feature', properties:{ name:'Tremont St', base:0.58 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0635,42.3580],[-71.0640,42.3555],[-71.0645,42.3530],
+        [-71.0650,42.3505] ]}},
+    { type:'Feature', properties:{ name:'Congress St', base:0.60 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0510,42.3600],[-71.0540,42.3600],[-71.0570,42.3598],
+        [-71.0610,42.3595] ]}},
+    // South End / Symphony Hall
+    { type:'Feature', properties:{ name:'Huntington Ave W', base:0.62 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0960,42.3463],[-71.0990,42.3448],[-71.1020,42.3433],
+        [-71.1060,42.3415] ]}},
+    { type:'Feature', properties:{ name:'Gainsborough St', base:0.55 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0870,42.3420],[-71.0870,42.3400],[-71.0868,42.3380] ]}},
+    // Back Bay / Charles River connectors
+    { type:'Feature', properties:{ name:'Longfellow Bridge', base:0.72 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0730,42.3613],[-71.0760,42.3615],[-71.0790,42.3617] ]}},
+    { type:'Feature', properties:{ name:'Cambridge St', base:0.68 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0680,42.3600],[-71.0720,42.3593],[-71.0760,42.3585],
+        [-71.0800,42.3578] ]}},
+    { type:'Feature', properties:{ name:'Charlesgate', base:0.80 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0930,42.3505],[-71.0940,42.3525],[-71.0945,42.3545] ]}},
+    // Kenmore / Riverway fill-ins
+    { type:'Feature', properties:{ name:'Park Drive', base:0.74 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.1040,42.3420],[-71.1042,42.3445],[-71.1044,42.3470],
+        [-71.1040,42.3495] ]}},
+    { type:'Feature', properties:{ name:'The Riverway', base:0.58 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.1050,42.3380],[-71.1060,42.3400],[-71.1068,42.3418],
+        [-71.1040,42.3420] ]}},
+    { type:'Feature', properties:{ name:'Kenmore St', base:0.82 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.1030,42.3484],[-71.1050,42.3482],[-71.1075,42.3479] ]}},
+    // FIFA Fan Festival corridors — City Hall Plaza / Government Center
+    { type:'Feature', properties:{ name:'City Hall Ave', base:0.92 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0594,42.3598],[-71.0580,42.3592],[-71.0565,42.3585],
+        [-71.0550,42.3578] ]}},
+    { type:'Feature', properties:{ name:'Court St', base:0.85 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0594,42.3598],[-71.0610,42.3590],[-71.0625,42.3582],
+        [-71.0640,42.3575] ]}},
+    { type:'Feature', properties:{ name:'State St', base:0.78 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0594,42.3598],[-71.0570,42.3601],[-71.0545,42.3604],
+        [-71.0520,42.3607] ]}},
+    { type:'Feature', properties:{ name:'New Chardon St', base:0.88 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0594,42.3620],[-71.0594,42.3608],[-71.0594,42.3598] ]}},
+    // Seaport / Summer St (FIFA watch parties at Big Night Live)
+    { type:'Feature', properties:{ name:'Summer St', base:0.72 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0475,42.3490],[-71.0500,42.3495],[-71.0525,42.3498],
+        [-71.0550,42.3500] ]}},
+    { type:'Feature', properties:{ name:'Seaport Blvd', base:0.75 },
+      geometry:{ type:'LineString', coordinates:[
+        [-71.0450,42.3508],[-71.0475,42.3505],[-71.0500,42.3502],
+        [-71.0525,42.3500] ]}},
+  ]
+};
+
+// Markers for closures/surge (same as current scene)
+var SCENE_MARKERS = [
+  { lngLat:[-71.0982, 42.3458], type:'closure', label:'Brookline Ave closure' },
+  { lngLat:[-71.1006, 42.3484], type:'surge',   label:'Kenmore Sq surge'     },
+  { lngLat:[-71.0972, 42.3462], type:'closure', label:'Yawkey Way closure'    },
+];
+
+function congestionColor(level) {
+  if (level >= 0.95) return '#f0524a';
+  if (level >= 0.85) return '#f08840';
+  if (level >= 0.70) return '#f0b73a';
+  if (level >= 0.50) return '#a7c43a';
+  return '#2ec46e';
+}
+
+function congestionAtTime(base, timeMin) {
+  // Generic event profile centered on EVENT_END_MIN: arrival ramp, in-event dip,
+  // egress spike at end, then gradual clearance.
+  const end = EVENT_END_MIN;
+  const arrive = end - 130;                  // fans arrive ~2h before end
+  if (timeMin < arrive - 60) return base * 0.35;
+  if (timeMin < arrive)      return base * 0.55;
+  if (timeMin < arrive + 40) return base * 0.65;  // arriving
+  if (timeMin < end - 15)    return base * 0.42;  // event in progress
+  if (timeMin < end + 5) {                         // egress spike
+    const frac = Math.min(1, (timeMin - (end - 15)) / 20);
+    return base * (0.42 + frac * 0.58);
+  }
+  if (timeMin < end + 45)  return Math.min(0.99, base);  // peak egress
+  if (timeMin < end + 105) return base * 0.72;           // clearing
+  return base * 0.40;
+}
+
+function updateTrafficLayer() {
+  if (!_mapReady || !_map.getSource('traffic')) return;
+  const features = TRAFFIC_SEGMENTS.features.map(f => ({
+    ...f,
+    properties: {
+      ...f.properties,
+      color: congestionColor(congestionAtTime(f.properties.base, currentMin)),
+      width: f.properties.base > 0.85 ? 5 : 3.5,
+    }
+  }));
+  _map.getSource('traffic').setData({ type:'FeatureCollection', features });
+}
+
+function renderSceneMarkers(list) {
+  if (!_map) return;
+  _sceneMarkers.forEach(m => m.remove());
+  _sceneMarkers = [];
+  (list || []).forEach(m => {
+    const el = document.createElement('div');
+    el.className = 'map-pin ' + m.type;
+    el.innerHTML = m.type === 'closure'
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>`;
+    const mk = new maplibregl.Marker({ element: el, anchor: 'center' })
+      .setLngLat(m.lngLat)
+      .setPopup(new maplibregl.Popup({ offset: 20, className:'map-popup' }).setText(m.label))
+      .addTo(_map);
+    _sceneMarkers.push(mk);
+  });
+}
+
+function setVenueLabel(name, lon, lat) {
+  if (!_mapReady || !_map.getSource('fenway')) return;
+  _map.getSource('fenway').setData({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [lon, lat] },
+    properties: { name },
+  });
+  _map.setLayoutProperty('fenway-label', 'text-field', name);
+}
+
+// Apply actions[] returned by the copilot agent or the scenario picker.
+function applyActions(actions) {
+  if (!Array.isArray(actions)) return;
+  actions.forEach(a => { if (a && a.type === 'set_scenario') applyScenarioAction(a); });
+}
+
+function applyScenarioAction(a) {
+  ACTIVE_SCENARIO = a.label || a.scenario_name || ACTIVE_SCENARIO;
+  if (typeof a.event_end_min === 'number') EVENT_END_MIN = a.event_end_min;
+
+  // Banner + status bar scenario
+  const bs = document.getElementById('banner-scenario');
+  if (bs) bs.textContent = (a.scenario_name || '') + (a.venue ? ' · ' + a.venue : '');
+  const sb = document.getElementById('sb-scenario');
+  if (sb && a.label) sb.textContent = a.label;
+
+  // TR surge chip
+  const sl = document.getElementById('surge-label');
+  const sd = document.getElementById('surge-dot');
+  if (sl) sl.textContent = (a.venue || a.scenario_name || 'Event') + ' egress active';
+  if (sd) {
+    const p = a.network_pressure || 0;
+    sd.style.background = p > 0.8 ? 'var(--c-sev)' : p > 0.6 ? 'var(--c-heavy)' : 'var(--c-mod)';
+  }
+
+  // Clock date from event's start_local (e.g. "Sat Jun 27 · 17:10")
+  const cd = document.getElementById('clock-date');
+  if (cd && a.start_local) {
+    const datePart = a.start_local.split(' · ')[0]; // "Sat Jun 27"
+    cd.textContent = datePart;
+  }
+
+  // Status bar — pressure
+  const sbp = document.getElementById('sb-pressure');
+  if (sbp && typeof a.network_pressure === 'number') {
+    const pct = Math.round(a.network_pressure * 100);
+    sbp.textContent = pct + '% network avg';
+    sbp.style.color = pct > 80 ? 'var(--c-sev)' : pct > 60 ? 'var(--c-heavy)' : 'var(--c-mod)';
+  }
+
+  // Status bar — MBTA line hint from venue
+  const sbm = document.getElementById('sb-mbta');
+  if (sbm && a.venue) {
+    const v = a.venue.toLowerCase();
+    const line = v.includes('fenway') || v.includes('mgm') ? 'Green Line surge service'
+               : v.includes('td garden') || v.includes('north') ? 'Green & Orange surge'
+               : v.includes('gillette') ? 'Commuter Rail extra service'
+               : v.includes('symphony') || v.includes('opera') || v.includes('wang') ? 'Green Line +trains'
+               : 'MBTA surge service';
+    sbm.textContent = line;
+    sbm.className = 'v good';
+  }
+
+  if (_map && a.center) _map.flyTo({ center: a.center, zoom: a.zoom || 14.5, pitch: a.pitch || 52, essential: true });
+  if (a.markers) { SCENE_MARKERS = a.markers; renderSceneMarkers(SCENE_MARKERS); }
+  if (a.venue && a.center) setVenueLabel(a.venue, a.center[0], a.center[1]);
+  buildCongCurve();
+  updateClock();
+  buildWarnings(a);
+  updateCopilotChips(a.scenario_name || '', a.venue || '', a.category || '');
+  const ev = _events.find(e => e.name === a.scenario_name);
+  if (ev) loadWeather(ev);
+}
+
+async function loadEvents() {
+  try {
+    const r = await fetch('/api/events?days=10');
+    const d = await r.json();
+    _events = d.events || [];
+    const src = d.source === 'ticketmaster' ? 'live' : 'demo';
+    // Update top dropdown
+    const sel = document.getElementById('scenario-picker');
+    if (sel) {
+      sel.innerHTML = `<option value="">Switch scenario (${_events.length} ${src})…</option>` +
+        _events.map(e => `<option value="${e.id}">${e.name} · ${e.venue}</option>`).join('');
+    }
+    // Update left panel badge
+    const srcBadge = document.getElementById('events-source');
+    if (srcBadge) { srcBadge.textContent = src; srcBadge.style.color = src === 'live' ? 'var(--c-free)' : 'var(--ink-4)'; }
+    // Populate left panel event cards
+    renderEventsList(_events);
+    // Auto-apply the first event so the UI starts on live data
+    if (_events.length > 0) {
+      if (sel) sel.value = _events[0].id;
+      await pickScenario(_events[0].id);
+      // Auto-trigger the planning loop so users see the agents working immediately
+      const ev0 = _events[0];
+      const autoMsg = `Plan tonight's network impact for ${ev0.name} at ${ev0.venue}. Show demand forecast, weather, interventions, and MBTA adjustments.`;
+      appendMsg('user', autoMsg);
+      callCopilot(autoMsg);
+    }
+  } catch (e) { /* keep default option */ }
+}
+
+function renderEventsList(events) {
+  const list = document.getElementById('scn-list');
+  if (!list) return;
+  if (!events || events.length === 0) {
+    list.innerHTML = '<div class="outliner-empty"><div style="font-size:11px;color:var(--ink-4)">No events found</div></div>';
+    return;
+  }
+  const catClass = c => {
+    const lc = (c || '').toLowerCase();
+    if (lc === 'fifa' || lc.includes('world cup') || lc.includes('fan festival')) return 'fifa';
+    if (lc.includes('sport')) return 'sports';
+    if (lc.includes('music')) return 'music';
+    return 'arts';
+  };
+  const catLabel = c => {
+    const lc = (c || '').toLowerCase();
+    if (lc === 'fifa' || lc.includes('world cup') || lc.includes('fan festival')) return '🏆 FIFA';
+    if (lc.includes('sport')) return '⚽ SPORTS';
+    if (lc.includes('music')) return '🎵 MUSIC';
+    if (lc.includes('art') || lc.includes('theater') || lc.includes('theatre')) return '🎭 ARTS';
+    return '📅 EVENT';
+  };
+  list.innerHTML = events.map((e, i) => `
+    <div class="scn-item${i === 0 ? ' active' : ''}" id="ev-card-${e.id}" onclick="selectEventCard('${e.id}', this)">
+      <span class="badge ${catClass(e.category)}">${catLabel(e.category)}</span>
+      <span class="grow">
+        <div class="nm" style="font-size:11.5px;line-height:1.25">${e.name}</div>
+        <div class="mt">${e.venue} · ${e.start_local}</div>
+      </span>
+    </div>`).join('');
+}
+
+function selectEventCard(id, el) {
+  document.querySelectorAll('#scn-list .scn-item').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  const sel = document.getElementById('scenario-picker');
+  if (sel) sel.value = id;
+  pickScenario(id);
+}
+
+function buildWarnings(a) {
+  const panel = document.getElementById('panel-warn');
+  if (!panel) return;
+  const p = a.network_pressure || 0;
+  const pct = Math.round(p * 100);
+  const bigEvent = (a.peak_intensity || 0) > 0.85;
+  const WARN_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+  // Primary artery per venue
+  const v = (a.venue || '').toLowerCase();
+  const artery = v.includes('fenway') || v.includes('mgm') ? 'Brookline Ave'
+    : v.includes('td garden') || v.includes('north station') ? 'Causeway St'
+    : v.includes('gillette') ? 'Rt-1 / I-95 interchange'
+    : v.includes('symphony') || v.includes('agganis') ? 'Commonwealth Ave'
+    : v.includes('opera') || v.includes('wang') || v.includes('shubert') ? 'Tremont St'
+    : 'primary egress artery';
+  const w1class = pct > 85 ? 'danger' : pct > 65 ? 'warn' : 'info';
+  const w1 = `<div class="warn-row ${w1class}">${WARN_SVG}<div class="wt"><b>${artery} at ${pct}% capacity</b><div>Outbound ${artery} approaching saturation. Pre-position traffic control at key intersections before event end.</div><span class="wref">BTD Policy 2.4.1 — Event Traffic Management</span></div></div>`;
+  const w2 = bigEvent ? `<div class="warn-row warn">${WARN_SVG}<div class="wt"><b>MBTA surge threshold exceeded</b><div>${a.venue} capacity triggers mandatory added service. Recommend headway reduction to 3–4 min for egress window.</div><span class="wref">MBTA Service Guidelines § 5.2</span></div></div>` : '';
+  // Weather chip text for rain detection
+  const chip = document.getElementById('weather-chip');
+  const chipText = chip ? chip.textContent : '';
+  const rainy = chipText.includes('rain') && !chipText.toLowerCase().includes('fair');
+  const w3 = rainy ? `<div class="warn-row info">${WARN_SVG}<div class="wt"><b>Rain advisory active</b><div>Precipitation increases drive demand by ~15% and reduces pedestrian dispersal. Signal timing adjustment recommended.</div><span class="wref">BTD Policy 2.6 — Adaptive Signal Timing</span></div></div>` : '';
+  panel.innerHTML = w1 + w2 + w3;
+  // Update warn count badge
+  const wc = document.getElementById('warn-count');
+  if (wc) wc.textContent = [w1, w2, w3].filter(Boolean).length;
+}
+
+function updateCopilotChips(name, venue, category) {
+  // Update chips in both the welcome block and any live chip container
+  const containers = document.querySelectorAll('.copilot-chips');
+  if (!containers.length) return;
+  const cat = (category || '').toLowerCase();
+  const short = name.length > 30 ? name.slice(0, 28) + '…' : name;
+  let chips;
+  if (cat.includes('sport')) {
+    chips = [
+      `What's the egress strategy for ${short}?`,
+      'How many extra MBTA trains tonight?',
+      'Which streets close first after the game?',
+      'Will rain make egress worse?',
+    ];
+  } else if (cat.includes('music')) {
+    chips = [
+      `Peak pressure window for ${short}?`,
+      `Best transit option from ${venue}?`,
+      `What bylaws cover a ${venue} closure?`,
+      'Compare tonight vs. a dry night',
+    ];
+  } else {
+    chips = [
+      `Staggered dismissal plan for ${venue}?`,
+      `Transit headway for ${venue} capacity?`,
+      'Compare Orange vs. Green Line load',
+      'What should BTD pre-position?',
+    ];
+  }
+  containers.forEach(c => {
+    c.innerHTML = chips.map(t => `<button class="chip" onclick="sendChip(this)">${t}</button>`).join('');
+  });
+}
+
+async function pickScenario(id) {
+  if (!id) return;
+  try {
+    const r = await fetch('/api/scenario?event_id=' + encodeURIComponent(id), { method: 'POST' });
+    const d = await r.json();
+    if (d.actions) applyActions(d.actions);
+  } catch (e) { /* ignore */ }
+}
+
+async function loadWeather(ev) {
+  try {
+    const q = `lat=${ev.lat}&lon=${ev.lon}&datetime_iso=${encodeURIComponent(ev.start_iso)}`;
+    const r = await fetch('/api/weather?' + q);
+    const w = await r.json();
+    const chip = document.getElementById('weather-chip');
+    if (!chip) return;
+    if (w.available) {
+      chip.style.display = 'inline-flex';
+      chip.innerHTML = `🌦 ${Math.round(w.temp_f)}°F · ${w.precip_prob}% rain · ${Math.round(w.wind_mph)}mph — ${w.advisory.split(' — ')[0]}`;
+    } else {
+      chip.style.display = 'inline-flex';
+      chip.innerHTML = `🌦 ${w.advisory || 'forecast unavailable'}`;
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function initMap() {
+  _map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+    center: [-71.0990, 42.3468],  // Fenway/Kenmore area
+    zoom: 14.5,
+    pitch: 52,
+    bearing: -18,
+    antialias: true,
+  });
+
+  _map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+
+  _map.once('style.load', () => {
+    // ── 3D buildings ──────────────────────────────────────────
+    const layers = _map.getStyle().layers;
+    // Find the first symbol layer to insert buildings beneath labels
+    let firstSymbol;
+    for (const l of layers) {
+      if (l.type === 'symbol') { firstSymbol = l.id; break; }
+    }
+
+    _map.addLayer({
+      id: 'bos-3d-buildings',
+      source: 'carto',
+      'source-layer': 'building',
+      type: 'fill-extrusion',
+      minzoom: 13,
+      paint: {
+        'fill-extrusion-color': [
+          'interpolate', ['linear'], ['get', 'render_height'],
+          0, '#111822', 30, '#141d28', 80, '#18233a', 150, '#1c2940'
+        ],
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+        'fill-extrusion-base':   ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.88,
+      },
+    }, firstSymbol);
+
+    // ── Traffic overlay ────────────────────────────────────────
+    _map.addSource('traffic', { type:'geojson', data: TRAFFIC_SEGMENTS });
+
+    // Glow (wide, soft)
+    _map.addLayer({
+      id: 'traffic-glow',
+      type: 'line',
+      source: 'traffic',
+      layout: { 'line-join':'round', 'line-cap':'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate',['linear'],['zoom'], 12,8, 16,22],
+        'line-opacity': 0.18,
+        'line-blur': 6,
+      },
+    });
+
+    // Core line
+    _map.addLayer({
+      id: 'traffic-lines',
+      type: 'line',
+      source: 'traffic',
+      layout: { 'line-join':'round', 'line-cap':'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate',['linear'],['zoom'], 12,2, 14,4, 16,7],
+        'line-opacity': 0.90,
+      },
+    });
+
+    // ── Scene markers ──────────────────────────────────────────
+    renderSceneMarkers(SCENE_MARKERS);
+
+    // ── Fenway Park label ──────────────────────────────────────
+    _map.addSource('fenway', {
+      type: 'geojson',
+      data: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-71.0972, 42.3467] },
+        properties: { name: 'Fenway Park' }
+      }
+    });
+    _map.addLayer({
+      id: 'fenway-label',
+      type: 'symbol',
+      source: 'fenway',
+      layout: {
+        'text-field': 'Fenway Park',
+        'text-size': 13,
+        'text-font': ['Montserrat Medium', 'Open Sans Regular', 'Noto Sans Regular'],
+        'text-offset': [0, -1.5],
+        'text-anchor': 'bottom',
+      },
+      paint: {
+        'text-color': '#2ec46e',
+        'text-halo-color': '#0a0d11',
+        'text-halo-width': 2,
+      }
+    });
+
+    _mapReady = true;
+    updateTrafficLayer();
+
+    // Replace placeholder segments with real OSM road geometry
+    loadOSMRoads()
+      .then(geojson => {
+        TRAFFIC_SEGMENTS = geojson;
+        if (_map.getSource('traffic')) {
+          _map.getSource('traffic').setData(TRAFFIC_SEGMENTS);
+        }
+        updateTrafficLayer();
+      })
+      .catch(() => { /* keep fallback geometry silently */ });
+  });
+}
+
+// Add pin CSS inline
+var pinStyle = document.createElement('style');
+pinStyle.textContent = `
+.map-pin{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s;}
+.map-pin:hover{transform:scale(1.2);}
+.map-pin.closure{background:rgba(240,82,74,.2);border:2px solid #f0524a;color:#f0524a;}
+.map-pin.surge{background:rgba(240,136,64,.2);border:2px solid #f08840;color:#f08840;}
+.map-pin svg{width:14px;height:14px;}
+.map-popup .maplibregl-popup-content{background:#14191f;color:#e9ecf1;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:6px 10px;border:1px solid rgba(233,236,241,.14);border-radius:5px;}
+.map-popup .maplibregl-popup-tip{border-top-color:#14191f;}
+.scenario-picker{margin-top:8px;width:100%;max-width:280px;appearance:none;background:rgba(14,19,25,.92) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%237a8699' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 10px center;color:#e9ecf1;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:7px 26px 7px 10px;border:1px solid rgba(233,236,241,.16);border-radius:6px;cursor:pointer;outline:none;backdrop-filter:blur(8px);}
+.scenario-picker:hover{border-color:#3b6ea5;}
+.weather-chip{margin-top:6px;display:inline-flex;align-items:center;gap:6px;background:rgba(14,19,25,.92);color:#cdd6e2;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:5px 10px;border:1px solid rgba(233,236,241,.14);border-radius:6px;backdrop-filter:blur(8px);max-width:280px;}
+`;
+document.head.appendChild(pinStyle);
+
+// Init — DOMContentLoaded may have already fired since we're at end of body
+setTimeout(initMap, 150);
+initDatePicker();
+loadEvents();
+newChat();
+
+// ── Vera — Voice Agent (Gemini Live) ──────────────────────────────────────
+let _voiceWs      = null;
+let _voiceOn      = false;
+let _micStream    = null;
+let _audioCtx     = null;   // shared AudioContext for capture + playback
+let _scriptProc   = null;
+let _nextPlay     = 0;      // scheduled end time of last queued audio chunk
+let _activeSrcs   = [];     // AudioBufferSourceNodes in flight (for barge-in stop)
+let _voiceSteps   = null;   // current step container for this voice turn
+
+function toggleVoice() {
+  _voiceOn ? _stopVoice() : _startVoice();
+}
+
+async function _startVoice() {
+  _setVoiceState('connecting');
+  try {
+    _micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true,
+               autoGainControl: true }
+    });
+  } catch (e) {
+    console.error('Mic access denied:', e);
+    _setVoiceState('error'); return;
+  }
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  _voiceWs = new WebSocket(`${proto}://${location.host}/ws/voice`);
+  _voiceWs.binaryType = 'arraybuffer';
+  _voiceWs.onopen    = () => {};   // wait for JSON "ready"
+  _voiceWs.onclose   = () => _stopVoice();
+  _voiceWs.onerror   = () => { _setVoiceState('error'); _stopVoice(); };
+  _voiceWs.onmessage = _onVoiceMessage;
+}
+
+function _onVoiceMessage(evt) {
+  // ── Binary frame = PCM audio from Vera (24 kHz int16) ──────────────────
+  if (evt.data instanceof ArrayBuffer) {
+    _setVoiceState('speaking');
+    _playPCM(evt.data, 24000);
+    return;
+  }
+
+  let msg;
+  try { msg = JSON.parse(evt.data); } catch { return; }
+
+  switch (msg.type) {
+
+    case 'ready':
+      _setVoiceState('listening');
+      _startMicCapture();
+      _voiceSteps = appendStepContainer();
+      break;
+
+    case 'agent_step':
+      _setVoiceState('thinking');
+      if (_voiceSteps) appendStep(_voiceSteps, msg);
+      break;
+
+    case 'actions':
+      applyActions(msg.actions || []);
+      break;
+
+    // ── Barge-in — user spoke while Vera was talking ──────────────────────
+    case 'interrupted':
+      _stopPlayback();          // kill queued audio immediately
+      _setVoiceState('listening');
+      // Collapse any pending step rows
+      if (_voiceSteps) {
+        const list = _voiceSteps.querySelector('.step-list');
+        if (!list || list.children.length === 0) _voiceSteps.remove();
+        _voiceSteps = appendStepContainer();
+      }
+      break;
+
+    case 'turn_complete':
+      _setVoiceState('listening');
+      if (_voiceSteps) {
+        const list = _voiceSteps.querySelector('.step-list');
+        const n = list ? list.children.length : 0;
+        if (n === 0) {
+          _voiceSteps.remove();
+        } else {
+          const tog = document.createElement('div');
+          tog.className = 'step-toggle';
+          tog.textContent = `▾ ${n} planning step${n !== 1 ? 's' : ''}`;
+          tog.onclick = () => {
+            list.style.display = list.style.display === 'none' ? '' : 'none';
+          };
+          _voiceSteps.querySelector('.planning-bub')?.appendChild(tog);
+        }
+        _voiceSteps = appendStepContainer();
+      }
+      break;
+
+    case 'error': {
+      console.error('Vera error:', msg.message);
+      _setVoiceState('error');
+      const errDiv = document.createElement('div');
+      errDiv.className = 'msg bot';
+      errDiv.innerHTML = `<span class="who">Vera</span><div class="bub" style="color:var(--ink-3);font-size:11.5px">${msg.message}</div>`;
+      document.getElementById('copilot-log')?.appendChild(errDiv);
+      _stopVoice();
+      break;
+    }
+  }
+}
+
+function _startMicCapture() {
+  const nativeRate = _micStream.getAudioTracks()[0].getSettings().sampleRate || 48000;
+  _audioCtx  = new AudioContext({ sampleRate: nativeRate });
+  _nextPlay  = 0;
+  _activeSrcs = [];
+
+  const source = _audioCtx.createMediaStreamSource(_micStream);
+  _scriptProc  = _audioCtx.createScriptProcessor(4096, 1, 1);
+
+  const ratio = nativeRate / 16000;
+  _scriptProc.onaudioprocess = (e) => {
+    if (!_voiceWs || _voiceWs.readyState !== WebSocket.OPEN) return;
+    const input  = e.inputBuffer.getChannelData(0);
+    const outLen = Math.floor(input.length / ratio);
+    const pcm16  = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const s = input[Math.floor(i * ratio)];
+      pcm16[i] = Math.max(-32768, Math.min(32767, s * 32767));
+    }
+    _voiceWs.send(pcm16.buffer);
+  };
+
+  source.connect(_scriptProc);
+  _scriptProc.connect(_audioCtx.destination); // must be wired even if silent
+}
+
+function _playPCM(buffer, sampleRate) {
+  if (!_audioCtx) { _audioCtx = new AudioContext(); _nextPlay = 0; _activeSrcs = []; }
+
+  const int16   = new Int16Array(buffer);
+  const float32 = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
+
+  const ab  = _audioCtx.createBuffer(1, float32.length, sampleRate);
+  ab.copyToChannel(float32, 0);
+
+  const src = _audioCtx.createBufferSource();
+  src.buffer = ab;
+  src.connect(_audioCtx.destination);
+
+  const startAt = Math.max(_nextPlay, _audioCtx.currentTime + 0.04);
+  src.start(startAt);
+  _nextPlay = startAt + ab.duration;
+
+  _activeSrcs.push(src);
+  src.onended = () => { _activeSrcs = _activeSrcs.filter(s => s !== src); };
+}
+
+// Stop all queued audio immediately (barge-in)
+function _stopPlayback() {
+  _activeSrcs.forEach(s => { try { s.stop(0); } catch (_) {} });
+  _activeSrcs = [];
+  _nextPlay   = 0;
+}
+
+function _stopVoice() {
+  _voiceOn = false;
+  _stopPlayback();
+  if (_scriptProc) { _scriptProc.disconnect(); _scriptProc = null; }
+  if (_audioCtx)   { _audioCtx.close().catch(() => {}); _audioCtx = null; }
+  if (_micStream)  { _micStream.getTracks().forEach(t => t.stop()); _micStream = null; }
+  if (_voiceWs)    { _voiceWs.close(); _voiceWs = null; }
+  _voiceSteps = null;
+  _setVoiceState('idle');
+}
+
+function _setVoiceState(state) {
+  const btn = document.getElementById('voice-btn');
+  const lbl = document.getElementById('voice-lbl');
+  if (!btn) return;
+  _voiceOn = !['idle', 'error'].includes(state);
+  btn.className = ['idle','error'].includes(state) ? '' : state;
+  if (lbl) lbl.textContent = {
+    idle:       'Vera',
+    connecting: 'Connecting…',
+    listening:  'Vera · Listening',
+    thinking:   'Vera · Planning…',
+    speaking:   'Vera · Speaking',
+    error:      'Vera · Error',
+  }[state] || state;
+}
+</script>
+</body>
+</html>

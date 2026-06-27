@@ -1,0 +1,1077 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>flowBOS — Boston, Simulated</title>
+  <meta name="description" content="Simulate Boston's streets and transit. See how any change — a road closure, a new route, a big event — plays out across the whole city before you make it." />
+  <meta name="theme-color" content="#0d0d0d" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d0d0d'/%3E%3Ctext x='50' y='70' font-family='sans-serif' font-size='62' font-weight='700' fill='%23d0ff00' text-anchor='middle'%3Ef%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================================================
+       flowBOS — same design system as flowTO, adapted for Boston
+       Dark "ops" cinematic. Accent = flow ramp (lime → red).
+       ========================================================================= */
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --surface-2: #1c1c1c;
+      --border: #262626;
+      --border-2: rgba(255,255,255,0.06);
+
+      --ink: #ffffff;
+      --ink-2: rgba(255,255,255,0.62);
+      --ink-3: rgba(255,255,255,0.40);
+      --ink-4: rgba(255,255,255,0.22);
+
+      --lime: #d0ff00;
+      --lime-ink: #0d0d0d;
+      --lime-glow: rgba(208,255,0,0.10);
+
+      --flow-free: #bdff02;
+      --flow-light: #8aaf1f;
+      --flow-mod: #e0a21a;
+      --flow-heavy: #e0701b;
+      --flow-sev: #d23a32;
+      --flow-gradient: linear-gradient(90deg, var(--flow-free) 0%, var(--flow-light) 28%, var(--flow-mod) 52%, var(--flow-heavy) 76%, var(--flow-sev) 100%);
+
+      --cobalt: #6f9bff;
+
+      --r-card: 30px;
+      --r-widget: 24px;
+      --r-img: 16px;
+      --r-btn: 12px;
+      --r-pill: 999px;
+
+      --font-display: "Poppins", system-ui, sans-serif;
+      --font-body: "Inter", system-ui, sans-serif;
+
+      --container: 1200px;
+      --pad-x: 60px;
+      --section-y: 96px;
+      --ease: cubic-bezier(0.4,0,0.1,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 18px;
+      line-height: 1.4;
+      letter-spacing: -0.01em;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    h1,h2,h3,p { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+    img { display: block; max-width: 100%; }
+    ::selection { background: var(--lime); color: var(--lime-ink); }
+
+    /* layout */
+    .container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--pad-x); }
+    .section { padding-block: var(--section-y); position: relative; }
+    .section--tight { padding-block: calc(var(--section-y)*0.6); }
+
+    /* typography */
+    .h1 { font-family: var(--font-display); font-weight: 500; font-size: clamp(44px,7.2vw,80px); line-height: 1.04; letter-spacing: -0.03em; }
+    .h2-jumbo { font-family: var(--font-display); font-weight: 500; font-size: clamp(36px,5vw,54px); line-height: 1.1; letter-spacing: -0.03em; }
+    .h2 { font-family: var(--font-display); font-weight: 500; font-size: clamp(30px,4.2vw,44px); line-height: 1.14; letter-spacing: -0.03em; }
+    .h3 { font-family: var(--font-display); font-weight: 500; font-size: clamp(20px,2.4vw,26px); line-height: 1.2; letter-spacing: -0.02em; }
+    .num { font-family: var(--font-display); font-weight: 500; font-size: clamp(40px,6vw,70px); line-height: 1.02; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .num--word { font-size: clamp(24px,2.8vw,38px); line-height: 1.06; letter-spacing: -0.02em; }
+    .body-l { font-size: clamp(17px,2vw,20px); line-height: 1.5; color: var(--ink-2); }
+    .body-s { font-size: 16px; line-height: 1.45; color: var(--ink-2); }
+
+    .flow-text {
+      background: var(--flow-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    /* badge */
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px; border-radius: var(--r-pill);
+      border: 1px solid var(--border); background: var(--surface);
+      font-family: var(--font-display); font-weight: 500;
+      font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ink-2);
+    }
+    .badge__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+
+    /* buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 14px 24px; border-radius: var(--r-btn); border: 1px solid transparent;
+      font-family: var(--font-display); font-weight: 500; font-size: 16px;
+      cursor: pointer;
+      transition: transform 0.16s var(--ease), background 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.2s var(--ease);
+      white-space: nowrap;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary { background: var(--lime); color: var(--lime-ink); }
+    .btn--primary:hover { box-shadow: 0 8px 30px rgba(208,255,0,0.28); transform: translateY(-1px); }
+    .btn--ghost { background: transparent; color: var(--ink); border-color: var(--border); }
+    .btn--ghost:hover { border-color: var(--ink-3); background: var(--surface); }
+
+    /* cards */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card);
+      padding: 40px; position: relative; overflow: hidden;
+      transition: border-color 0.25s var(--ease), transform 0.25s var(--ease);
+    }
+    .card:hover { border-color: var(--ink-4); }
+
+    /* glow */
+    .glow {
+      position: absolute; border-radius: 50%;
+      background: radial-gradient(circle, var(--lime-glow) 0%, transparent 70%);
+      filter: blur(20px); pointer-events: none; z-index: 0;
+    }
+
+    /* nav */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(13,13,13,0.72);
+      border-bottom: 1px solid var(--border-2);
+    }
+    .nav__inner { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+    .nav__links { display: flex; gap: 30px; align-items: center; }
+    .nav__links a { font-size: 15px; color: var(--ink-2); transition: color 0.16s var(--ease); }
+    .nav__links a:hover { color: var(--ink); }
+    .wordmark { font-family: var(--font-display); font-weight: 600; font-size: 21px; letter-spacing: -0.02em; }
+    .wordmark b { color: var(--lime); font-weight: 600; }
+
+    /* hero */
+    .hero-stack { position: relative; }
+    .hero {
+      position: relative; min-height: 88vh;
+      display: flex; align-items: center;
+      padding-block: clamp(60px,10vh,120px);
+      overflow: visible;
+    }
+    .hero__transit {
+      position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      -webkit-mask-image: radial-gradient(130% 105% at 60% 32%, #000 38%, transparent 86%);
+      mask-image: radial-gradient(130% 105% at 60% 32%, #000 38%, transparent 86%);
+    }
+    .hero__transit svg { display: block; width: 100%; height: 100%; }
+    .hero__transit .tb-roads { opacity: 0.07; }
+    .hero__transit .tb-subway { opacity: 0.22; }
+    .hero__transit .tb-stations { opacity: 0.32; }
+    .hero__transit .tb-interchange { opacity: 0.4; }
+    .hero__grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 40px; align-items: center; width: 100%; }
+    .hero__copy { position: relative; z-index: 2; max-width: 620px; }
+    .hero__lede { margin-top: 26px; max-width: 30em; }
+    .hero__cta { display: flex; gap: 14px; margin-top: 36px; flex-wrap: wrap; }
+    .hero__underline {
+      height: 5px; width: clamp(180px,34vw,340px); border-radius: var(--r-pill);
+      background: var(--flow-gradient); margin-top: 22px;
+      box-shadow: 0 0 24px rgba(208,255,0,0.25);
+    }
+    .hero__stage { position: relative; z-index: 1; min-height: 460px; height: 100%; }
+    .hero__art {
+      position: absolute; top: 0; right: -2%;
+      width: 56%; height: 128%; z-index: 0; pointer-events: none;
+      -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+      mask-image: linear-gradient(to bottom, #000 72%, transparent);
+    }
+
+    /* numbers band */
+    .numbers-band { position: relative; z-index: 2; margin-top: -56px; }
+    .numbers {
+      display: grid; grid-template-columns: repeat(4,1fr);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden;
+    }
+    .numbers__cell { padding: 40px 8px; text-align: center; }
+    .numbers__cell + .numbers__cell { border-left: 1px solid var(--border); }
+    .numbers__label { margin-top: 10px; font-size: 14px; color: var(--ink-3); letter-spacing: 0.02em; }
+
+    /* sec head */
+    .sec-head { display: flex; flex-direction: column; gap: 18px; max-width: 720px; margin-bottom: 56px; }
+    .sec-head--center { align-items: center; text-align: center; margin-inline: auto; }
+
+    /* grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2,1fr); gap: 24px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2,1fr); gap: 24px; }
+
+    /* engine card */
+    .engine-card__title { margin-top: 18px; }
+    .engine-card__body { margin-top: 10px; color: var(--ink-2); font-size: 16px; }
+    .engine-card__icon {
+      width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--lime);
+    }
+
+    /* mode card */
+    .mode-card__head { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .mode-card__tag { font-family: var(--font-display); font-weight: 500; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lime); }
+    .mode-card__widget {
+      height: 180px; border-radius: var(--r-widget);
+      background: var(--surface-2); border: 1px solid var(--border);
+      margin-top: 26px; position: relative; overflow: hidden;
+    }
+
+    /* heat strip */
+    .heatstrip { height: 10px; width: 100%; border-radius: var(--r-pill); background: var(--flow-gradient); margin-top: 8px; opacity: 0.92; }
+    .heatstrip__labels { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: var(--ink-3); }
+
+    /* steps */
+    .steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 24px; }
+    .step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 36px; }
+    .step__num {
+      font-family: var(--font-display); font-weight: 500; font-size: 15px;
+      color: var(--lime-ink); background: var(--lime);
+      width: 34px; height: 34px; border-radius: 50%;
+      display: grid; place-items: center; margin-bottom: 22px;
+    }
+    .step__title { margin-bottom: 10px; }
+
+    /* cta */
+    .cta { text-align: center; position: relative; overflow: hidden; }
+    .cta__inner { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block: 40px; }
+
+    /* footer */
+    .footer { border-top: 1px solid var(--border); padding-block: 44px; }
+    .footer__inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .footer__meta { font-size: 13px; color: var(--ink-3); }
+    .footer__attr { font-size: 12px; color: var(--ink-4); max-width: 46ch; margin-top: 6px; }
+    .footer__attr a { color: var(--ink-3); text-decoration: underline; text-decoration-color: rgba(255,255,255,0.22); text-underline-offset: 2px; transition: color 0.16s var(--ease); }
+    .footer__attr a:hover { color: var(--lime); }
+
+    /* reveal */
+    .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+    .reveal.is-in { opacity: 1; transform: none; }
+
+    /* countup */
+    .count-num { display: inline-block; }
+
+    /* zakim bridge SVG art */
+    .zakim-art { width: 100%; height: 100%; }
+
+    /* transit backdrop */
+    .transit-svg { width: 100%; height: 100%; opacity: 0.9; }
+
+    /* sim SVG anims */
+    @keyframes playhead-drift {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(120px); }
+    }
+    .sim-playhead { animation: playhead-drift 4s ease-in-out infinite alternate; }
+
+    @keyframes heat-pulse {
+      0%, 100% { opacity: 0.75; }
+      50% { opacity: 1; }
+    }
+    .sim-heat { animation: heat-pulse 2.5s ease-in-out infinite; }
+
+    /* responsive */
+    @media (max-width: 1024px) {
+      :root { --pad-x: 36px; --section-y: 76px; }
+      .hero__grid { grid-template-columns: 1fr; gap: 24px; }
+      .hero__stage { min-height: 360px; order: -1; }
+      .hero__art { position: relative; top: auto; right: auto; width: 100%; height: 360px; order: -1; -webkit-mask-image: none; mask-image: none; }
+      .numbers-band { margin-top: 0; }
+      .grid-4 { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 720px) {
+      :root { --pad-x: 22px; --section-y: 60px; }
+      body { font-size: 16px; }
+      .nav__links { display: none; }
+      .numbers { grid-template-columns: repeat(2,1fr); }
+      .numbers__cell:nth-child(2n) { border-left: 1px solid var(--border); }
+      .numbers__cell:nth-child(n+3) { border-top: 1px solid var(--border); }
+      .numbers__cell { border-left: none; }
+      .grid-2, .grid-4, .steps { grid-template-columns: 1fr; }
+      .card, .step { padding: 28px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .btn, .card, .nav__links a { transition: none; }
+      .sim-playhead, .sim-heat { animation: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="/">flow<b>BOS</b></a>
+    <nav class="nav__links">
+      <a href="#scenario">The challenge</a>
+      <a href="#modes">Two ways</a>
+      <a href="#engine">Why trust it</a>
+      <a href="#how">How it works</a>
+    </nav>
+    <a href="#" class="btn btn--primary">Open the simulation</a>
+  </div>
+</header>
+
+<main>
+<div class="hero-stack">
+
+  <!-- HERO -->
+  <section class="hero">
+    <!-- MBTA transit backdrop: Red + Green + Orange + Blue lines -->
+    <div class="hero__transit" aria-hidden="true">
+      <svg class="transit-svg" viewBox="0 0 1200 700" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+        <!-- Road grid (faint) -->
+        <g class="tb-roads" stroke="#ffffff" stroke-width="1" fill="none">
+          <line x1="0" y1="120" x2="1200" y2="120"/>
+          <line x1="0" y1="200" x2="1200" y2="240"/>
+          <line x1="0" y1="320" x2="1200" y2="300"/>
+          <line x1="0" y1="420" x2="1200" y2="400"/>
+          <line x1="0" y1="520" x2="1200" y2="500"/>
+          <line x1="0" y1="620" x2="1200" y2="610"/>
+          <line x1="150" y1="0" x2="130" y2="700"/>
+          <line x1="350" y1="0" x2="320" y2="700"/>
+          <line x1="550" y1="0" x2="500" y2="700"/>
+          <line x1="750" y1="0" x2="700" y2="700"/>
+          <line x1="950" y1="0" x2="900" y2="700"/>
+          <line x1="1100" y1="0" x2="1080" y2="700"/>
+          <!-- Diagonal expressways -->
+          <line x1="0" y1="0" x2="400" y2="700"/>
+          <line x1="200" y1="0" x2="700" y2="700"/>
+          <line x1="800" y1="0" x2="1200" y2="600"/>
+          <line x1="500" y1="0" x2="50" y2="700"/>
+        </g>
+        <!-- Red Line -->
+        <g class="tb-subway" stroke="#DA291C" stroke-width="4" fill="none" stroke-linecap="round">
+          <path d="M1100 50 Q900 200 700 350 Q550 440 350 520 Q200 570 50 620"/>
+          <path d="M700 350 Q680 450 650 560 Q630 640 600 700"/>
+        </g>
+        <!-- Green Line (multiple branches) -->
+        <g class="tb-subway" stroke="#00843D" stroke-width="3.5" fill="none" stroke-linecap="round">
+          <path d="M1150 300 Q950 310 750 320 Q600 330 450 350 Q300 380 150 420"/>
+          <path d="M450 350 Q420 450 380 560 Q360 640 340 700"/>
+          <path d="M450 350 Q430 500 400 700"/>
+          <path d="M600 330 Q590 420 580 540"/>
+        </g>
+        <!-- Orange Line -->
+        <g class="tb-subway" stroke="#ED8B00" stroke-width="3.5" fill="none" stroke-linecap="round">
+          <path d="M850 50 Q820 200 780 350 Q750 460 700 570 Q660 650 620 700"/>
+        </g>
+        <!-- Blue Line -->
+        <g class="tb-subway" stroke="#003DA5" stroke-width="3.5" fill="none" stroke-linecap="round">
+          <path d="M1200 220 Q1050 230 900 240 Q780 245 700 250 Q600 255 500 270"/>
+        </g>
+        <!-- Stations -->
+        <g class="tb-stations" fill="#ffffff">
+          <circle cx="700" cy="350" r="5"/>
+          <circle cx="750" cy="320" r="4"/>
+          <circle cx="780" cy="350" r="4"/>
+          <circle cx="820" cy="320" r="3.5"/>
+          <circle cx="450" cy="350" r="4.5"/>
+          <circle cx="600" cy="330" r="3.5"/>
+          <circle cx="500" cy="270" r="3.5"/>
+          <circle cx="900" cy="240" r="3.5"/>
+          <circle cx="350" cy="520" r="3.5"/>
+          <circle cx="200" cy="570" r="3.5"/>
+        </g>
+        <!-- Interchange dots -->
+        <g class="tb-interchange" fill="#ffffff" stroke="#0d0d0d" stroke-width="1.5">
+          <circle cx="700" cy="350" r="7"/>
+          <circle cx="750" cy="320" r="6"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="glow" style="width:560px;height:560px;right:-80px;top:6%"></div>
+
+    <div class="container hero__grid">
+      <div class="hero__copy">
+        <div class="badge"><span class="badge__dot"></span>Traffic + transit planning</div>
+        <h1 class="h1" style="margin-top:22px">
+          Boston,<br>
+          <span class="flow-text">Simulated</span>.
+        </h1>
+        <div class="hero__underline"></div>
+        <p class="body-l hero__lede">
+          See how any change to Boston's streets and transit would play out —
+          before you make it. Close a road, add a route, or plan for a major
+          event, and watch the whole city respond in seconds.
+        </p>
+        <div class="hero__cta">
+          <a href="#" class="btn btn--primary">Open the simulation →</a>
+          <a href="#scenario" class="btn btn--ghost">See an example ↓</a>
+        </div>
+      </div>
+      <div class="hero__stage" aria-hidden="true"></div>
+    </div>
+
+    <!-- Zakim Bridge art -->
+    <div class="hero__art" aria-hidden="true">
+      <svg class="zakim-art" viewBox="0 0 560 900" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="towerGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2a2a2a"/>
+            <stop offset="100%" stop-color="#111"/>
+          </linearGradient>
+          <linearGradient id="cableGlow" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#d0ff00" stop-opacity="0.6"/>
+            <stop offset="100%" stop-color="#d0ff00" stop-opacity="0.1"/>
+          </linearGradient>
+          <filter id="glow-f">
+            <feGaussianBlur stdDeviation="2" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Bridge deck -->
+        <rect x="40" y="620" width="480" height="22" rx="3" fill="url(#towerGrad)"/>
+        <rect x="40" y="640" width="480" height="6" rx="2" fill="#1a1a1a"/>
+
+        <!-- Left tower (diamond-shaped Zakim pylon) -->
+        <!-- Left pylon shaft -->
+        <polygon points="200,140 220,140 230,620 190,620" fill="url(#towerGrad)" stroke="#2a2a2a" stroke-width="1"/>
+        <!-- Left pylon head diamond -->
+        <polygon points="170,80 210,40 250,80 210,140" fill="#1e1e1e" stroke="#333" stroke-width="1.5"/>
+        <polygon points="180,80 210,55 240,80 210,105" fill="#252525" stroke="#2a2a2a" stroke-width="1"/>
+        <!-- Left pylon glow accent -->
+        <line x1="210" y1="40" x2="210" y2="140" stroke="#d0ff00" stroke-width="1" opacity="0.3"/>
+
+        <!-- Right tower -->
+        <polygon points="340,140 360,140 370,620 330,620" fill="url(#towerGrad)" stroke="#2a2a2a" stroke-width="1"/>
+        <polygon points="310,80 350,40 390,80 350,140" fill="#1e1e1e" stroke="#333" stroke-width="1.5"/>
+        <polygon points="320,80 350,55 380,80 350,105" fill="#252525" stroke="#2a2a2a" stroke-width="1"/>
+        <line x1="350" y1="40" x2="350" y2="140" stroke="#d0ff00" stroke-width="1" opacity="0.3"/>
+
+        <!-- Stay cables — left tower, outer fan -->
+        <g stroke="url(#cableGlow)" stroke-width="1.2" fill="none" filter="url(#glow-f)" opacity="0.7">
+          <!-- Left tower cables to left -->
+          <line x1="210" y1="80" x2="40" y2="622"/>
+          <line x1="210" y1="90" x2="80" y2="622"/>
+          <line x1="210" y1="100" x2="120" y2="622"/>
+          <line x1="210" y1="110" x2="160" y2="622"/>
+          <line x1="210" y1="115" x2="185" y2="622"/>
+          <!-- Left tower cables to right -->
+          <line x1="210" y1="80" x2="290" y2="622"/>
+          <line x1="210" y1="90" x2="270" y2="622"/>
+          <line x1="210" y1="100" x2="250" y2="622"/>
+          <line x1="210" y1="110" x2="235" y2="622"/>
+        </g>
+
+        <!-- Stay cables — right tower fan -->
+        <g stroke="url(#cableGlow)" stroke-width="1.2" fill="none" filter="url(#glow-f)" opacity="0.7">
+          <!-- Right tower to right -->
+          <line x1="350" y1="80" x2="520" y2="622"/>
+          <line x1="350" y1="90" x2="480" y2="622"/>
+          <line x1="350" y1="100" x2="440" y2="622"/>
+          <line x1="350" y1="110" x2="400" y2="622"/>
+          <line x1="350" y1="115" x2="375" y2="622"/>
+          <!-- Right tower to left -->
+          <line x1="350" y1="80" x2="270" y2="622"/>
+          <line x1="350" y1="90" x2="290" y2="622"/>
+          <line x1="350" y1="100" x2="310" y2="622"/>
+          <line x1="350" y1="110" x2="325" y2="622"/>
+        </g>
+
+        <!-- Road details on deck -->
+        <line x1="40" y1="631" x2="520" y2="631" stroke="#333" stroke-width="0.8" stroke-dasharray="20,12"/>
+        <line x1="40" y1="636" x2="520" y2="636" stroke="#333" stroke-width="0.5" stroke-dasharray="20,12"/>
+
+        <!-- Bridge base / approach -->
+        <rect x="40" y="642" width="60" height="260" rx="2" fill="#111"/>
+        <rect x="460" y="642" width="60" height="260" rx="2" fill="#111"/>
+
+        <!-- Water reflection below -->
+        <rect x="0" y="780" width="560" height="120" fill="url(#towerGrad)" opacity="0.2" rx="4"/>
+        <g stroke="#d0ff00" stroke-width="0.5" opacity="0.06">
+          <line x1="0" y1="800" x2="560" y2="800"/>
+          <line x1="0" y1="820" x2="560" y2="820"/>
+          <line x1="0" y1="840" x2="560" y2="840"/>
+          <line x1="0" y1="860" x2="560" y2="860"/>
+        </g>
+
+        <!-- Subtle city skyline behind bridge -->
+        <g fill="#111" opacity="0.6">
+          <rect x="55" y="460" width="28" height="160"/>
+          <rect x="88" y="490" width="22" height="130"/>
+          <rect x="115" y="440" width="18" height="180"/>
+          <rect x="138" y="510" width="20" height="110"/>
+          <rect x="430" y="480" width="25" height="140"/>
+          <rect x="460" y="450" width="30" height="170"/>
+          <rect x="495" y="500" width="20" height="120"/>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- NUMBERS BAND -->
+  <section class="section--tight numbers-band">
+    <div class="container">
+      <div class="reveal">
+        <div class="numbers">
+          <div class="numbers__cell">
+            <div class="num flow-text"><span class="count-num" data-to="100" data-suffix="%">0%</span></div>
+            <div class="numbers__label">of Boston's streets + transit, modeled</div>
+          </div>
+          <div class="numbers__cell">
+            <div class="num flow-text"><span class="num--word">Seconds</span></div>
+            <div class="numbers__label">to see any change's full impact</div>
+          </div>
+          <div class="numbers__cell">
+            <div class="num flow-text"><span class="num--word">Before / after</span></div>
+            <div class="numbers__label">every option, compared side by side</div>
+          </div>
+          <div class="numbers__cell">
+            <div class="num flow-text"><span class="count-num" data-to="0">0</span></div>
+            <div class="numbers__label">data ever leaves your building</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /hero-stack -->
+
+<!-- SCENARIO -->
+<section class="section" id="scenario">
+  <div class="container">
+    <div class="grid-2" style="align-items:center;gap:48px">
+      <div class="reveal">
+        <div class="badge">The challenge</div>
+        <h2 class="h2" style="margin-top:18px">37,755 fans. One final out. Total gridlock.</h2>
+        <p class="body-l" style="margin-top:20px">
+          When a Red Sox playoff game ends at Fenway Park, tens of thousands of fans
+          pour onto Brookline Ave, Yawkey Way, and the Turnpike all at once — and the
+          Kenmore Square area locks up for miles. With flowBOS you can see exactly
+          where the jams will form, test a plan to clear them — extra Green Line
+          trains, road closures, contraflow lanes — and watch the map turn from red
+          to green. All before the first pitch.
+        </p>
+        <div style="margin-top:30px">
+          <div class="heatstrip"></div>
+          <div class="heatstrip__labels">
+            <span>Free flow</span>
+            <span>Gridlock</span>
+          </div>
+        </div>
+      </div>
+      <!-- Fenway Park schematic poster -->
+      <div style="min-height:420px;position:relative">
+        <svg viewBox="0 0 420 420" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" style="max-height:480px">
+          <defs>
+            <linearGradient id="fieldGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1a2e1a"/>
+              <stop offset="100%" stop-color="#0e1a0e"/>
+            </linearGradient>
+            <radialGradient id="glowCenter" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#d0ff00" stop-opacity="0.08"/>
+              <stop offset="100%" stop-color="transparent"/>
+            </radialGradient>
+            <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1c3a1c"/>
+              <stop offset="100%" stop-color="#0a1a0a"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Outer stadium boundary (Fenway's irregular shape) -->
+          <polygon
+            points="80,340 60,200 80,100 140,60 260,55 340,70 370,130 380,240 360,340 280,370 150,375"
+            fill="#111" stroke="#1e1e1e" stroke-width="2"/>
+
+          <!-- Stands -->
+          <polygon
+            points="90,330 75,210 90,115 145,75 255,70 335,85 362,140 372,238 352,328 278,358 148,362"
+            fill="#161616" stroke="#2a2a2a" stroke-width="1.5"/>
+
+          <!-- Playing field -->
+          <polygon
+            points="115,310 100,210 115,135 165,105 255,100 310,115 330,175 330,280 290,315 175,325"
+            fill="url(#fieldGrad)" stroke="#1e3a1e" stroke-width="1"/>
+
+          <!-- Grass pattern -->
+          <g stroke="#1a331a" stroke-width="6" fill="none" opacity="0.5">
+            <ellipse cx="215" cy="210" rx="90" ry="80"/>
+            <ellipse cx="215" cy="210" rx="65" ry="58"/>
+            <ellipse cx="215" cy="210" rx="40" ry="36"/>
+          </g>
+
+          <!-- Infield diamond -->
+          <polygon points="215,175 250,210 215,245 180,210" fill="none" stroke="#3a5a1a" stroke-width="1.5"/>
+          <circle cx="215" cy="210" r="18" fill="none" stroke="#3a5a1a" stroke-width="1.2"/>
+
+          <!-- Home plate area -->
+          <polygon points="215,245 224,258 215,264 206,258" fill="#2a4a1a" stroke="#3a6a2a" stroke-width="1"/>
+
+          <!-- The Green Monster (left field wall) -->
+          <rect x="100" y="135" width="16" height="175" rx="2" fill="url(#wallGrad)" stroke="#1e3a1e" stroke-width="1"/>
+          <rect x="100" y="120" width="24" height="18" rx="1" fill="#1a3a1a" stroke="#2a4a2a" stroke-width="1"/>
+          <!-- Scoreboard on Green Monster -->
+          <rect x="103" y="175" width="10" height="70" rx="1" fill="#0d200d" stroke="#1a3a1a" stroke-width="0.5"/>
+          <g fill="#d0ff00" font-family="monospace" font-size="4" opacity="0.7">
+            <text x="105" y="185">1 2 3</text>
+            <text x="105" y="193">0 2 1</text>
+            <text x="105" y="201">BOS</text>
+            <text x="105" y="209">NYY</text>
+          </g>
+
+          <!-- Fenway Park label -->
+          <text x="215" y="210" text-anchor="middle" fill="#d0ff00" font-family="Poppins,sans-serif" font-size="10" font-weight="500" opacity="0.85">FENWAY</text>
+
+          <!-- Surrounding streets -->
+          <g stroke="#2a2a2a" stroke-width="12" fill="none" stroke-linecap="round">
+            <!-- Brookline Ave -->
+            <path d="M380 0 Q375 100 370 240 Q365 330 350 420"/>
+            <!-- Yawkey Way (now Jersey St) -->
+            <path d="M0 60 Q80 58 150 60 Q260 54 380 50"/>
+            <!-- Lansdowne St -->
+            <path d="M0 340 Q80 338 150 335 Q250 332 380 330"/>
+            <!-- Van Ness / Ipswich -->
+            <path d="M70 420 Q73 330 76 200 Q79 100 82 0"/>
+          </g>
+          <!-- Street labels -->
+          <text x="388" y="200" fill="#3a3a3a" font-family="Inter,sans-serif" font-size="8" transform="rotate(90 388 200)">Brookline Ave</text>
+          <text x="215" y="48" fill="#3a3a3a" font-family="Inter,sans-serif" font-size="8" text-anchor="middle">Jersey St</text>
+          <text x="215" y="348" fill="#3a3a3a" font-family="Inter,sans-serif" font-size="8" text-anchor="middle">Lansdowne St</text>
+
+          <!-- Post-game congestion heat overlay -->
+          <g opacity="0.3">
+            <!-- Congestion on Brookline -->
+            <rect x="355" y="130" width="35" height="120" rx="5" fill="#d23a32"/>
+            <!-- Congestion on Jersey St -->
+            <rect x="160" y="42" width="140" height="22" rx="5" fill="#e0701b"/>
+            <!-- Congestion on Lansdowne -->
+            <rect x="120" y="324" width="200" height="22" rx="5" fill="#e0a21a"/>
+          </g>
+
+          <!-- Glow -->
+          <ellipse cx="215" cy="210" rx="160" ry="140" fill="url(#glowCenter)"/>
+
+          <!-- Legend -->
+          <g transform="translate(16,380)">
+            <rect width="8" height="8" rx="2" fill="#d0ff00" opacity="0.9"/>
+            <text x="12" y="7.5" fill="#888" font-family="Inter,sans-serif" font-size="8">Fenway Park</text>
+            <rect x="90" width="8" height="8" rx="2" fill="#d23a32" opacity="0.7"/>
+            <text x="102" y="7.5" fill="#888" font-family="Inter,sans-serif" font-size="8">Post-game surge</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TWO MODES -->
+<section class="section" id="modes">
+  <div class="container">
+    <div class="sec-head sec-head--center">
+      <div class="badge">One model of the city, two ways to use it</div>
+      <h2 class="h2">One model of the city. Two ways to use it.</h2>
+    </div>
+    <div class="reveal">
+      <div class="grid-2">
+        <!-- Simulate card -->
+        <div class="card">
+          <div class="mode-card__head">
+            <span class="mode-card__tag">Simulate</span>
+          </div>
+          <h3 class="h3">Play the day forward.</h3>
+          <p class="engine-card__body" style="margin-top:12px">
+            Watch traffic build through rush hour or a big event like a game day,
+            and compare how the city looks before and after your plan — side by side.
+          </p>
+          <div class="mode-card__widget">
+            <svg viewBox="0 0 360 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="heat2" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#bdff02"/>
+                  <stop offset="0.5" stop-color="#e0a21a"/>
+                  <stop offset="1" stop-color="#d23a32"/>
+                </linearGradient>
+              </defs>
+              <!-- play button -->
+              <circle cx="26" cy="30" r="9" fill="none" stroke="#d0ff00" stroke-width="2"/>
+              <path d="M23 26 L31 30 L23 34 Z" fill="#d0ff00"/>
+              <!-- scrub bar -->
+              <rect x="50" y="26" width="280" height="8" rx="4" fill="#262626"/>
+              <!-- ruler ticks -->
+              <rect x="30" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="58" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="86" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="114" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="142" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="170" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="198" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="226" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="254" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="282" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <rect x="310" y="52" width="1.5" height="8" fill="#3a3a3a"/>
+              <!-- heat track -->
+              <rect class="sim-heat" x="30" y="74" width="300" height="16" rx="5" fill="url(#heat2)" opacity="0.9"/>
+              <!-- demand clip -->
+              <rect x="210" y="102" width="84" height="16" rx="5" fill="#d23a32" opacity="0.75"/>
+              <rect x="30" y="102" width="150" height="16" rx="5" fill="#262626"/>
+              <!-- plan track -->
+              <rect x="30" y="130" width="300" height="16" rx="5" fill="#161616" stroke="#262626"/>
+              <!-- playhead -->
+              <g class="sim-playhead">
+                <rect x="206" y="20" width="2" height="138" fill="#6f9bff"/>
+                <circle cx="207" cy="20" r="4" fill="#6f9bff"/>
+              </g>
+              <!-- time labels -->
+              <text x="55" y="168" fill="#444" font-family="Inter,sans-serif" font-size="9">3pm</text>
+              <text x="155" y="168" fill="#444" font-family="Inter,sans-serif" font-size="9">6pm</text>
+              <text x="240" y="168" fill="#d0ff00" font-family="Inter,sans-serif" font-size="9">Game ends</text>
+              <text x="295" y="168" fill="#444" font-family="Inter,sans-serif" font-size="9">10pm</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Edit card -->
+        <div class="card">
+          <div class="mode-card__head">
+            <span class="mode-card__tag">Edit</span>
+          </div>
+          <h3 class="h3">Plan right on the map.</h3>
+          <p class="engine-card__body" style="margin-top:12px">
+            Close a street, add a Green Line express run, change a turn or retime
+            a signal — and see the knock-on effects across the city immediately.
+          </p>
+          <div class="mode-card__widget" id="edit-widget-mount">
+            <svg id="edit-svg" viewBox="0 0 360 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+              <!-- Road grid -->
+              <g stroke="#2c2c2c" stroke-width="6" fill="none" stroke-linecap="round">
+                <path d="M60 36 H300"/>
+                <path d="M60 144 H300"/>
+                <path d="M60 36 V144"/>
+                <path d="M180 36 V144"/>
+                <path d="M300 36 V144"/>
+              </g>
+              <!-- Middle road (dynamic) -->
+              <line id="mid-road" x1="60" y1="90" x2="300" y2="90" stroke="#2c2c2c" stroke-width="6" stroke-linecap="round"/>
+              <!-- Intersection dots -->
+              <circle cx="60" cy="36" r="3.6" fill="#454545"/>
+              <circle cx="180" cy="36" r="3.6" fill="#454545"/>
+              <circle cx="300" cy="36" r="3.6" fill="#454545"/>
+              <circle cx="60" cy="90" r="3.6" fill="#454545"/>
+              <circle cx="180" cy="90" r="3.6" fill="#454545"/>
+              <circle cx="300" cy="90" r="3.6" fill="#454545"/>
+              <circle cx="60" cy="144" r="3.6" fill="#454545"/>
+              <circle cx="180" cy="144" r="3.6" fill="#454545"/>
+              <circle cx="300" cy="144" r="3.6" fill="#454545"/>
+              <!-- Closure markers -->
+              <g id="closure-ml" style="opacity:0;transform-origin:60px 90px;transform:scale(0.5)">
+                <circle cx="60" cy="90" r="13" fill="rgba(210,58,50,0.12)" stroke="#d23a32" stroke-width="2.5"/>
+                <path d="M54 84 L66 96 M66 84 L54 96" stroke="#d23a32" stroke-width="2.5" stroke-linecap="round"/>
+              </g>
+              <g id="closure-mr" style="opacity:0;transform-origin:300px 90px;transform:scale(0.5)">
+                <circle cx="300" cy="90" r="13" fill="rgba(210,58,50,0.12)" stroke="#d23a32" stroke-width="2.5"/>
+                <path d="M294 84 L306 96 M306 84 L294 96" stroke="#d23a32" stroke-width="2.5" stroke-linecap="round"/>
+              </g>
+              <!-- Cars (animated via JS) -->
+              <circle id="car0" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car1" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car2" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car3" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car4" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car5" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+              <circle id="car6" r="4.6" fill="#6f9bff" opacity="0" style="filter:drop-shadow(0 0 3px rgba(111,155,255,0.7))"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ENGINE / WHY TRUST IT -->
+<section class="section" id="engine">
+  <div class="container">
+    <div class="sec-head sec-head--center">
+      <div class="badge">Built for decisions you can defend</div>
+      <h2 class="h2">Evidence you can take to the table.</h2>
+      <p class="body-l">
+        Every result comes from the city's real network and proven traffic
+        modeling — so you can stand behind the numbers, not just the picture.
+      </p>
+    </div>
+    <div class="reveal">
+      <div class="grid-4">
+        <div class="card">
+          <div class="engine-card__icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/>
+              <circle cx="12" cy="10" r="2.5"/>
+            </svg>
+          </div>
+          <h3 class="h3 engine-card__title">Built on the real Boston</h3>
+          <p class="engine-card__body">The city's actual streets and live transit schedules — MBTA, Commuter Rail and Silver Line — not a simplified sketch.</p>
+        </div>
+        <div class="card">
+          <div class="engine-card__icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="5" cy="6" r="2"/>
+              <circle cx="19" cy="6" r="2"/>
+              <circle cx="12" cy="18" r="2"/>
+              <path d="M6.6 7.3 10.6 16.5M17.4 7.3 13.4 16.5M7 6h10"/>
+            </svg>
+          </div>
+          <h3 class="h3 engine-card__title">Modeling you can stand behind</h3>
+          <p class="engine-card__body">Real-world traffic data is sparse and patchy. flowBOS fills the gaps — turning the limited counts that exist into reliable, city-wide predictions you couldn't get any other way.</p>
+        </div>
+        <div class="card">
+          <div class="engine-card__icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 5h16v11H8l-4 3z"/>
+              <path d="M12 8.5 13 11l2.5 1-2.5 1-1 2.5-1-2.5L8.5 12l2.5-1z"/>
+            </svg>
+          </div>
+          <h3 class="h3 engine-card__title">Ask in plain language</h3>
+          <p class="engine-card__body">"What if we close Brookline Ave southbound after the game?" Get back a workable plan that respects local bylaws — with the rules it's based on, cited.</p>
+        </div>
+        <div class="card">
+          <div class="engine-card__icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="7" y="7" width="10" height="10" rx="1.5"/>
+              <path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/>
+            </svg>
+          </div>
+          <h3 class="h3 engine-card__title">Runs entirely on one machine</h3>
+          <p class="engine-card__body">No cloud, no internet, no IT project — the whole-city model runs locally and answers in real time. Use it in the office or in a command post on game day.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section" id="how">
+  <div class="container">
+    <div class="sec-head sec-head--center">
+      <div class="badge">How it works</div>
+      <h2 class="h2">Three steps from question to answer.</h2>
+    </div>
+    <div class="reveal">
+      <div class="steps">
+        <div class="step">
+          <div class="step__num">1</div>
+          <h3 class="h3 step__title">Make a change</h3>
+          <p class="engine-card__body">Close a street, add a route, or retime a signal — right on the map.</p>
+        </div>
+        <div class="step">
+          <div class="step__num">2</div>
+          <h3 class="h3 step__title">See the ripple</h3>
+          <p class="engine-card__body">flowBOS instantly shows where traffic eases and where it backs up.</p>
+        </div>
+        <div class="step">
+          <div class="step__num">3</div>
+          <h3 class="h3 step__title">Compare &amp; decide</h3>
+          <p class="engine-card__body">Weigh travel times and delays before vs. after, and pick the plan that works.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="section cta">
+  <div class="glow" style="width:640px;height:360px;left:50%;top:20%;transform:translateX(-50%)"></div>
+  <div class="container">
+    <div class="reveal">
+      <div class="cta__inner">
+        <h2 class="h2-jumbo">Plan the city. <span class="flow-text">Before it happens.</span></h2>
+        <p class="body-l" style="max-width:44ch">Open the simulation and see how your next decision plays out — before you make it.</p>
+        <a href="#" class="btn btn--primary">Open the simulation →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="container footer__inner">
+    <div>
+      <a class="wordmark" href="/">flow<b>BOS</b></a>
+      <p class="footer__attr">
+        Contains data licensed under MassDOT Open Data, City of Boston Open Data, and MBTA GTFS feed.
+        Weather from NOAA / National Weather Service.
+      </p>
+      <p class="footer__attr">
+        Network: Boston street graph · MBTA rapid transit, commuter rail, and bus routes.
+        Runs securely on-premises.
+      </p>
+    </div>
+    <div class="footer__meta" style="text-align:right">Runs securely on-premises.</div>
+  </div>
+</footer>
+
+<script>
+  /* =========================================================================
+     Reveal on scroll (IntersectionObserver)
+     ========================================================================= */
+  const revealEls = document.querySelectorAll('.reveal');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  revealEls.forEach(el => io.observe(el));
+
+  /* =========================================================================
+     CountUp
+     ========================================================================= */
+  const countEls = document.querySelectorAll('.count-num');
+  const countIO = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      const el = e.target;
+      const to = parseInt(el.dataset.to, 10);
+      const suffix = el.dataset.suffix || '';
+      if (to === 0) { el.textContent = '0' + suffix; countIO.unobserve(el); return; }
+      let start = 0, duration = 1400, startTs = null;
+      const step = (ts) => {
+        if (!startTs) startTs = ts;
+        const p = Math.min((ts - startTs) / duration, 1);
+        const ease = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(ease * to) + suffix;
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      countIO.unobserve(el);
+    });
+  }, { threshold: 0.5 });
+  countEls.forEach(el => countIO.observe(el));
+
+  /* =========================================================================
+     Edit widget animation (rAF, same logic as flowTO)
+     ========================================================================= */
+  const CYCLE = 12;
+  const ROAD_GREY = '#2c2c2c';
+  const CLOSED_RED = '#d23a32';
+
+  const COLS = [60, 180, 300];
+  const ROWS = [36, 90, 144];
+  const N = (c, r) => ({ x: COLS[c], y: ROWS[r] });
+
+  const TL = N(0,0), TC = N(1,0), TR = N(2,0);
+  const ML = N(0,1), C  = N(1,1), MR = N(2,1);
+  const BL = N(0,2), BC = N(1,2), BR = N(2,2);
+
+  const CARS = [
+    { phase: 'normal',  route: [ML, C, MR], period: 3.2, offset: 0.0 },
+    { phase: 'normal',  route: [MR, C, ML], period: 3.2, offset: 0.45 },
+    { phase: 'normal',  route: [TL, TC, TR], period: 3.6, offset: 0.2 },
+    { phase: 'normal',  route: [BR, BC, BL], period: 3.6, offset: 0.6 },
+    { phase: 'reroute', route: [TL, TC, TR, MR], period: 3.8, offset: 0.0 },
+    { phase: 'reroute', route: [BR, BC, BL, ML], period: 3.8, offset: 0.4 },
+    { phase: 'reroute', route: [TR, MR, BR, BC, BL], period: 4.6, offset: 0.7 },
+  ];
+
+  function pointAlong(route, u) {
+    const segs = [];
+    let total = 0;
+    for (let i = 0; i < route.length - 1; i++) {
+      const d = Math.hypot(route[i+1].x - route[i].x, route[i+1].y - route[i].y);
+      segs.push(d); total += d;
+    }
+    let d = Math.max(0, Math.min(1, u)) * total;
+    for (let i = 0; i < segs.length; i++) {
+      if (d <= segs[i] || i === segs.length - 1) {
+        const f = segs[i] === 0 ? 0 : d / segs[i];
+        return { x: route[i].x + (route[i+1].x - route[i].x) * f, y: route[i].y + (route[i+1].y - route[i].y) * f };
+      }
+      d -= segs[i];
+    }
+    return route[route.length - 1];
+  }
+
+  function lerpColor(a, b, t) {
+    const pa = [parseInt(a.slice(1,3),16), parseInt(a.slice(3,5),16), parseInt(a.slice(5,7),16)];
+    const pb = [parseInt(b.slice(1,3),16), parseInt(b.slice(3,5),16), parseInt(b.slice(5,7),16)];
+    const c = pa.map((v,i) => Math.round(v + (pb[i] - v) * Math.max(0, Math.min(1, t))));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function carOpacity(car, t) {
+    if (car.phase === 'normal') {
+      if (t < 3.3) return 1;
+      if (t < 4.3) return 1 - (t - 3.3);
+      return 0;
+    }
+    if (t < 6.5) return 0;
+    if (t < 7.1) return (t - 6.5) / 0.6;
+    if (t < 11.3) return 1;
+    if (t < 11.9) return 1 - (t - 11.3) / 0.6;
+    return 0;
+  }
+  function carU(car, t) {
+    const base = car.phase === 'normal' ? t : Math.max(0, t - 6.5);
+    return (base / car.period + car.offset) % 1;
+  }
+  function markerLevel(t) {
+    if (t < 4.5) return 0;
+    if (t < 5.1) return (t - 4.5) / 0.6;
+    if (t < 11.8) return 1;
+    if (t < 12) return 1 - (t - 11.8) / 0.2;
+    return 0;
+  }
+  function redness(t) {
+    if (t < 5.0) return 0;
+    if (t < 6.0) return (t - 5.0);
+    if (t < 11.8) return 1;
+    if (t < 12) return 1 - (t - 11.8) / 0.2;
+    return 0;
+  }
+
+  const carEls = CARS.map((_, i) => document.getElementById('car' + i));
+  const mlEl = document.getElementById('closure-ml');
+  const mrEl = document.getElementById('closure-mr');
+  const midEl = document.getElementById('mid-road');
+  const editSvg = document.getElementById('edit-svg');
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function applyEdit(t) {
+    CARS.forEach((car, i) => {
+      const el = carEls[i];
+      if (!el) return;
+      const o = carOpacity(car, t);
+      el.style.opacity = o;
+      if (o > 0.001) {
+        const p = pointAlong(car.route, carU(car, t));
+        el.setAttribute('cx', p.x.toFixed(1));
+        el.setAttribute('cy', p.y.toFixed(1));
+      }
+    });
+    const m = Math.max(0, Math.min(1, markerLevel(t)));
+    [mlEl, mrEl].forEach(g => {
+      if (!g) return;
+      g.style.opacity = m;
+      g.style.transform = `scale(${(0.5 + 0.5 * m).toFixed(3)})`;
+    });
+    if (midEl) midEl.setAttribute('stroke', lerpColor(ROAD_GREY, CLOSED_RED, redness(t)));
+  }
+
+  if (reduced) {
+    applyEdit(8.5);
+  } else {
+    let raf = 0, running = false, startTs = 0;
+    const frame = (ts) => {
+      if (!startTs) startTs = ts;
+      applyEdit(((ts - startTs) / 1000) % CYCLE);
+      raf = requestAnimationFrame(frame);
+    };
+    const start = () => { if (running) return; running = true; startTs = 0; raf = requestAnimationFrame(frame); };
+    const stop = () => { running = false; cancelAnimationFrame(raf); };
+
+    const editIO = new IntersectionObserver(
+      (entries) => (entries[0]?.isIntersecting ? start() : stop()),
+      { threshold: 0.15 }
+    );
+    if (editSvg) editIO.observe(editSvg);
+  }
+</script>
+</body>
+</html>
